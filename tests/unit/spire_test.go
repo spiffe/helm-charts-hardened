@@ -1043,6 +1043,94 @@ spire-agent:
 			Expect(objs[sccTmpl]).Should(ContainSubstring("  - unconfined\n"))
 			Expect(objs[sccTmpl]).Should(ContainSubstring("  - localhost/profiles/agent.json\n"))
 		})
+		DescribeTable("requires dropping all capabilities unless a container in the agent pod needs one", func(values string, dropAll bool) {
+			objs, err := ValueStringRender(chart, values)
+			Expect(err).Should(Succeed())
+			if dropAll {
+				Expect(objs[sccTmpl]).Should(ContainSubstring("requiredDropCapabilities:\n  - ALL\n"))
+			} else {
+				Expect(objs[sccTmpl]).Should(ContainSubstring("requiredDropCapabilities: null\n"))
+			}
+		},
+			Entry("by default", `
+global:
+  openshift: true
+`, true),
+			Entry("with the recommended security contexts", `
+global:
+  openshift: true
+  spire:
+    recommendations:
+      enabled: true
+      strictMode: false
+`, true),
+			Entry("not for the tpmDirect attestor, which runs privileged", `
+global:
+  openshift: true
+spire-agent:
+  nodeAttestor:
+    k8sPSAT:
+      enabled: false
+    tpmDirect:
+      enabled: true
+`, false),
+			Entry("not for a privileged agent", `
+global:
+  openshift: true
+spire-agent:
+  securityContext:
+    privileged: true
+`, false),
+			Entry("not with an fsGroup, as fsgroupfix runs chown as root", `
+global:
+  openshift: true
+spire-agent:
+  podSecurityContext:
+    fsGroup: 1000
+`, false),
+			Entry("not when one agent profile sets an fsGroup", `
+global:
+  openshift: true
+spire-agent:
+  agents:
+    other:
+      podSecurityContext:
+        fsGroup: 1000
+`, false),
+			Entry("not for an injected container that keeps the default capabilities", `
+global:
+  openshift: true
+spire-agent:
+  extraContainers:
+    - name: sidecar
+      image: busybox
+`, false),
+			Entry("not for an init container that keeps the default capabilities", `
+global:
+  openshift: true
+spire-agent:
+  initContainers:
+    - name: setup
+      image: busybox
+`, false),
+			Entry("with injected containers that drop all capabilities themselves", `
+global:
+  openshift: true
+spire-agent:
+  initContainers:
+    - name: setup
+      image: busybox
+      securityContext:
+        capabilities:
+          drop: [ALL]
+  extraContainers:
+    - name: sidecar
+      image: busybox
+      securityContext:
+        capabilities:
+          drop: [ALL]
+`, true),
+		)
 	})
 	Describe("spiffe-csi-driver.scc", func() {
 		It("allows the runtime/default seccomp profile the registrar uses", func() {

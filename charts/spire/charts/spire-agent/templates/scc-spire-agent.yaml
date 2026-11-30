@@ -1,6 +1,7 @@
 {{- if eq (.Values.global.openshift | toString) "true" }}
 {{- $privileged := false }}
 {{- $escalates := false }}
+{{- $needsCapabilities := false }}
 {{- $cfgs := list (.Values | toYaml | fromYaml) }}
 {{- range $a := (.Values.agents | default dict) }}
 {{-   $cfgs = append $cfgs ($a | toYaml | fromYaml) }}
@@ -12,8 +13,18 @@
 {{-   if dig "securityContext" "allowPrivilegeEscalation" false $cfg }}
 {{-     $escalates = true }}
 {{-   end }}
+{{- /* fsgroupfix runs chown as root, and injected containers may rely on the runtime's default capabilities */}}
+{{-   if gt (int (dig "podSecurityContext" "fsGroup" 0 $cfg)) 0 }}
+{{-     $needsCapabilities = true }}
+{{-   end }}
+{{-   range $c := concat (dig "initContainers" (list) $cfg) (dig "extraContainers" (list) $cfg) }}
+{{-     if not (has "ALL" (dig "securityContext" "capabilities" "drop" (list) ($c | toYaml | fromYaml))) }}
+{{-       $needsCapabilities = true }}
+{{-     end }}
+{{-   end }}
 {{- end }}
 {{- $escalates = or $escalates $privileged }}
+{{- $needsCapabilities = or $needsCapabilities $privileged }}
 {{- $hostPorts := false }}
 {{- range $cfg := $cfgs }}
 {{-   range $c := concat (dig "initContainers" (list) $cfg) (dig "extraContainers" (list) $cfg) }}
@@ -66,7 +77,12 @@ fsGroup:
   type: RunAsAny
 groups: []
 priority: null
+{{- if $needsCapabilities }}
 requiredDropCapabilities: null
+{{- else }}
+requiredDropCapabilities:
+  - ALL
+{{- end }}
 seccompProfiles:
 {{- range $seccomp | uniq }}
   - {{ . }}
