@@ -922,7 +922,7 @@ global:
 `)
 			Expect(err).Should(Succeed())
 			Expect(objs[sccTmpl]).Should(ContainSubstring("allowHostPID: true"))
-			Expect(objs[sccTmpl]).Should(ContainSubstring("allowHostNetwork: true"))
+			Expect(objs[sccTmpl]).Should(ContainSubstring("allowHostNetwork: false"))
 			Expect(objs[sccTmpl]).Should(ContainSubstring("allowHostDirVolumePlugin: true"))
 			Expect(objs[sccTmpl]).Should(ContainSubstring("allowHostIPC: false"))
 			Expect(objs[sccTmpl]).Should(ContainSubstring("allowHostPorts: false"))
@@ -951,6 +951,50 @@ spire-agent:
 			Expect(err).Should(Succeed())
 			Expect(objs[sccTmpl]).Should(ContainSubstring("allowHostPorts: true"))
 		})
+		DescribeTable("allows the host network only when an agent daemonset uses it", func(values string, want bool) {
+			objs, err := ValueStringRender(chart, values)
+			Expect(err).Should(Succeed())
+			Expect(objs[sccTmpl]).Should(ContainSubstring(fmt.Sprintf("allowHostNetwork: %t", want)))
+			if want {
+				Expect(objs["spire/charts/spire-agent/templates/daemonset.yaml"]).Should(ContainSubstring("hostNetwork: true"))
+			} else {
+				Expect(objs["spire/charts/spire-agent/templates/daemonset.yaml"]).ShouldNot(ContainSubstring("hostNetwork: true"))
+			}
+		},
+			Entry("not by default, as the agent reaches the kubelet by node hostname", `
+global:
+  openshift: true
+`, false),
+			Entry("when hostNetwork is true", `
+global:
+  openshift: true
+spire-agent:
+  hostNetwork: true
+`, true),
+			Entry("when the agent reaches the kubelet on localhost", `
+global:
+  openshift: true
+spire-agent:
+  kubeletAddress:
+    mode: localhost
+`, true),
+			Entry("not when hostNetwork is false, even on localhost", `
+global:
+  openshift: true
+spire-agent:
+  hostNetwork: false
+  kubeletAddress:
+    mode: localhost
+`, false),
+			Entry("when only one agent profile uses it", `
+global:
+  openshift: true
+spire-agent:
+  agents:
+    hostnet:
+      hostNetwork: true
+`, true),
+		)
 		It("keeps host IPC off, which no value can ask for", func() {
 			objs, err := ValueStringRender(chart, `
 global:
