@@ -245,3 +245,23 @@ erroring.
 {{-     $policy }}
 {{-   end }}
 {{- end }}
+
+{{/*
+Prints "true" when the agent listens on a port below 1024, which needs NET_BIND_SERVICE. Takes the agent's values.
+*/}}
+{{- define "spire-agent.binds-low-port" }}
+{{- $ports := list (dig "healthChecks" "port" 0 .) }}
+{{- if eq (dig "nodeAttestor" "httpChallenge" "enabled" false . | toString) "true" }}
+{{-   $ports = append $ports (dig "nodeAttestor" "httpChallenge" "port" 0 .) }}
+{{- end }}
+{{- if eq (dig "telemetry" "prometheus" "enabled" false . | toString) "true" }}
+{{-   $ports = append $ports (dig "telemetry" "prometheus" "port" 0 .) }}
+{{- end }}
+{{- $low := false }}
+{{- range $port := $ports }}
+{{-   if and (gt (int $port) 0) (lt (int $port) 1024) }}
+{{-     $low = true }}
+{{-   end }}
+{{- end }}
+{{- if $low }}true{{ end }}
+{{- end }}

@@ -61,6 +61,10 @@ securityContext: {}
   # runAsNonRoot: true
   # runAsUser: 1000
 
+scc:
+  ## @param scc.dropAllCapabilities On OpenShift, require every container in the agent pod to drop all capabilities. The chart already keeps them for setups it knows need them (privileged agent, fsGroup, custom plugins and more). Set to false for a setup it doesn't detect
+  dropAllCapabilities: true
+
 ## @param resources [object] Resource requests and limits for the spire-agent container and all its initContainers
 resources: {}
   # We usually recommend not to specify default resources and to leave this as a conscious

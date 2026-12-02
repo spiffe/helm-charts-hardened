@@ -27,6 +27,13 @@
 {{-   $podSecurityContext =  mergeOverwrite (dict "runAsUser" 0 "runAsGroup" 0) .Values.podSecurityContext }}
 {{-   $_ := set $mainSecurityContext "privileged" true }}
 {{- end }}
+{{- $agentSecurityContext := deepCopy $mainSecurityContext }}
+{{- /* on OpenShift the SCC drops all capabilities, so add back NET_BIND_SERVICE for a port below 1024 */}}
+{{- if and (eq (.Values.global.openshift | toString) "true") (include "spire-agent.binds-low-port" (.Values | toYaml | fromYaml)) }}
+{{-   $capabilities := dig "capabilities" dict $agentSecurityContext }}
+{{-   $_ := set $capabilities "add" (append (dig "add" (list) $capabilities) "NET_BIND_SERVICE" | uniq) }}
+{{-   $_ := set $agentSecurityContext "capabilities" $capabilities }}
+{{- end }}
 {{- $resolvedMode := include "spire-agent.kubelet-address-mode-resolved" . }}
 {{- $cbh := or (eq $resolvedMode "hostname") (eq $resolvedMode "hostip") }}
 {{- $hostNetwork := not $cbh }}
@@ -338,7 +345,7 @@ spec:
           imagePullPolicy: {{ .Values.image.pullPolicy | quote }}
           args: ["-config", "/opt/spire/conf/agent/agent.conf"]
           securityContext:
-            {{- $mainSecurityContext | toYaml | nindent 12 }}
+            {{- $agentSecurityContext | toYaml | nindent 12 }}
           env:
             - name: PATH
               value: "/opt/spire/bin:/bin"

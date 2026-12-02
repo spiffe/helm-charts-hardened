@@ -1140,7 +1140,7 @@ spire-agent:
         plugin_cmd: /app/example-attestor
         plugin_checksum: abc
 `, false),
-			Entry("not for httpChallenge on a port below 1024", `
+			Entry("for httpChallenge on a port below 1024, which only adds back NET_BIND_SERVICE", `
 global:
   openshift: true
 spire-agent:
@@ -1150,7 +1150,7 @@ spire-agent:
     httpChallenge:
       enabled: true
       port: 80
-`, false),
+`, true),
 			Entry("for httpChallenge on a port above 1023", `
 global:
   openshift: true
@@ -1172,14 +1172,14 @@ spire-agent:
     httpChallenge:
       enabled: true
 `, true),
-			Entry("not for a health check port below 1024", `
+			Entry("for a health check port below 1024", `
 global:
   openshift: true
 spire-agent:
   healthChecks:
     port: 80
-`, false),
-			Entry("not for a prometheus port below 1024", `
+`, true),
+			Entry("for a prometheus port below 1024", `
 global:
   openshift: true
 spire-agent:
@@ -1187,7 +1187,7 @@ spire-agent:
     prometheus:
       enabled: true
       port: 443
-`, false),
+`, true),
 			Entry("for a prometheus port below 1024 while prometheus is disabled", `
 global:
   openshift: true
@@ -1216,6 +1216,22 @@ spire-agent:
       hostPath:
         path: /var/lib/example
 `, false),
+			Entry("not when scc.dropAllCapabilities is false", `
+global:
+  openshift: true
+spire-agent:
+  scc:
+    dropAllCapabilities: false
+`, false),
+			Entry("not when one agent profile sets scc.dropAllCapabilities to false", `
+global:
+  openshift: true
+spire-agent:
+  agents:
+    other:
+      scc:
+        dropAllCapabilities: false
+`, false),
 			Entry("with an extra volume that isn't a hostPath", `
 global:
   openshift: true
@@ -1226,6 +1242,37 @@ spire-agent:
         name: example
 `, true),
 		)
+	})
+	Describe("spire-agent NET_BIND_SERVICE", func() {
+		sccTmpl := "spire/charts/spire-agent/templates/scc-spire-agent.yaml"
+		dsTmpl := "spire/charts/spire-agent/templates/daemonset.yaml"
+		lowPort := `
+spire-agent:
+  nodeAttestor:
+    k8sPSAT:
+      enabled: false
+    httpChallenge:
+      enabled: true
+      port: 80
+`
+		It("is allowed by the SCC and added to the agent container for a port below 1024 on OpenShift", func() {
+			objs, err := ValueStringRender(chart, "global:\n  openshift: true\n"+lowPort)
+			Expect(err).Should(Succeed())
+			Expect(objs[sccTmpl]).Should(ContainSubstring("allowedCapabilities:\n  - NET_BIND_SERVICE\n"))
+			Expect(objs[sccTmpl]).Should(ContainSubstring("requiredDropCapabilities:\n  - ALL\n"))
+			Expect(objs[dsTmpl]).Should(ContainSubstring("capabilities:\n              add:\n              - NET_BIND_SERVICE\n"))
+		})
+		It("is not allowed or added by default", func() {
+			objs, err := ValueStringRender(chart, "global:\n  openshift: true\n")
+			Expect(err).Should(Succeed())
+			Expect(objs[sccTmpl]).Should(ContainSubstring("allowedCapabilities: null\n"))
+			Expect(objs[dsTmpl]).ShouldNot(ContainSubstring("NET_BIND_SERVICE"))
+		})
+		It("is not added outside OpenShift", func() {
+			objs, err := ValueStringRender(chart, lowPort)
+			Expect(err).Should(Succeed())
+			Expect(objs[dsTmpl]).ShouldNot(ContainSubstring("NET_BIND_SERVICE"))
+		})
 	})
 	Describe("spiffe-csi-driver.scc", func() {
 		It("allows the runtime/default seccomp profile the registrar uses", func() {
