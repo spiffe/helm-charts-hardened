@@ -1172,6 +1172,59 @@ spire-agent:
     httpChallenge:
       enabled: true
 `, true),
+			Entry("not for a health check port below 1024", `
+global:
+  openshift: true
+spire-agent:
+  healthChecks:
+    port: 80
+`, false),
+			Entry("not for a prometheus port below 1024", `
+global:
+  openshift: true
+spire-agent:
+  telemetry:
+    prometheus:
+      enabled: true
+      port: 443
+`, false),
+			Entry("for a prometheus port below 1024 while prometheus is disabled", `
+global:
+  openshift: true
+spire-agent:
+  telemetry:
+    prometheus:
+      enabled: false
+      port: 443
+`, true),
+			Entry("not with an unsupported built-in plugin, which runs with the agent's capabilities", `
+global:
+  openshift: true
+spire-agent:
+  unsupportedBuiltInPlugins:
+    workloadAttestor:
+      unix:
+        plugin_data:
+          discover_workload_path: true
+`, false),
+			Entry("not with an extra hostPath volume, whose files may need DAC_OVERRIDE", `
+global:
+  openshift: true
+spire-agent:
+  extraVolumes:
+    - name: host-data
+      hostPath:
+        path: /var/lib/example
+`, false),
+			Entry("with an extra volume that isn't a hostPath", `
+global:
+  openshift: true
+spire-agent:
+  extraVolumes:
+    - name: extra-config
+      configMap:
+        name: example
+`, true),
 		)
 	})
 	Describe("spiffe-csi-driver.scc", func() {
