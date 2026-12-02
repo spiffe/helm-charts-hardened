@@ -1130,6 +1130,48 @@ spire-agent:
         capabilities:
           drop: [ALL]
 `, true),
+			Entry("not with a custom plugin, which runs with the agent's capabilities", `
+global:
+  openshift: true
+spire-agent:
+  customPlugins:
+    workloadAttestor:
+      example:
+        plugin_cmd: /app/example-attestor
+        plugin_checksum: abc
+`, false),
+			Entry("not for httpChallenge on a port below 1024", `
+global:
+  openshift: true
+spire-agent:
+  nodeAttestor:
+    k8sPSAT:
+      enabled: false
+    httpChallenge:
+      enabled: true
+      port: 80
+`, false),
+			Entry("for httpChallenge on a port above 1023", `
+global:
+  openshift: true
+spire-agent:
+  nodeAttestor:
+    k8sPSAT:
+      enabled: false
+    httpChallenge:
+      enabled: true
+      port: 8080
+`, true),
+			Entry("for httpChallenge on a random port", `
+global:
+  openshift: true
+spire-agent:
+  nodeAttestor:
+    k8sPSAT:
+      enabled: false
+    httpChallenge:
+      enabled: true
+`, true),
 		)
 	})
 	Describe("spiffe-csi-driver.scc", func() {
