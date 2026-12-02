@@ -400,6 +400,27 @@ spire-agent:
 			Expect(err).Should(MatchError(ContainSubstring("registryAuth.mode")))
 		})
 	})
+	Describe("spire-agent.workloadAttestors.k8s.kubeletFineGrainedAuthz", func() {
+		It("grants nodes/proxy by default", func() {
+			objs, err := ValueStringRender(chart, ``)
+			Expect(err).Should(Succeed())
+			roles := objs["spire/charts/spire-agent/templates/roles.yaml"]
+			Expect(roles).Should(ContainSubstring("- nodes/proxy"))
+			Expect(roles).ShouldNot(ContainSubstring("- nodes/pods"))
+		})
+		It("grants nodes/pods instead of nodes/proxy when enabled", func() {
+			objs, err := ValueStringRender(chart, `
+spire-agent:
+  workloadAttestors:
+    k8s:
+      kubeletFineGrainedAuthz: true
+`)
+			Expect(err).Should(Succeed())
+			roles := objs["spire/charts/spire-agent/templates/roles.yaml"]
+			Expect(roles).Should(ContainSubstring("- nodes/pods"))
+			Expect(roles).ShouldNot(ContainSubstring("nodes/proxy"))
+		})
+	})
 	Describe("spire-agent.nodeAttestor.k8sPSAT.audience", func() {
 		spireTokenSource := func(values string) map[string]any {
 			objs, err := ValueStringRender(chart, values)
