@@ -3,6 +3,7 @@
 {{- $escalates := false }}
 {{- $needsCapabilities := false }}
 {{- $netBindService := false }}
+{{- $modes := list }}
 {{- $cfgs := list (.Values | toYaml | fromYaml) }}
 {{- range $a := (.Values.agents | default dict) }}
 {{-   $cfgs = append $cfgs ($a | toYaml | fromYaml) }}
@@ -23,12 +24,14 @@
 {{-       $needsCapabilities = true }}
 {{-     end }}
 {{-   end }}
+{{-   $mode := dig "scc" "dropAllCapabilities" "auto" $cfg | toString }}
+{{-   if not (has $mode (list "auto" "true" "false")) }}
+{{-     fail (printf "spire-agent.scc.dropAllCapabilities must be auto, true or false, not %q" $mode) }}
+{{-   end }}
+{{-   $modes = append $modes $mode }}
 {{- /* custom and unsupported built-in plugins run with the agent's capabilities,
        and extra hostPath volumes may hold files only readable with DAC_OVERRIDE.
        TODO: consider a targeted override (securityContext.capabilities.add -> allowedCapabilities) instead of dropping nothing */}}
-{{-   if eq (dig "scc" "dropAllCapabilities" true $cfg | toString) "false" }}
-{{-     $needsCapabilities = true }}
-{{-   end }}
 {{-   range $plugins := concat (values (dig "customPlugins" dict $cfg)) (values (dig "unsupportedBuiltInPlugins" dict $cfg)) }}
 {{-     if $plugins }}
 {{-       $needsCapabilities = true }}
@@ -46,6 +49,12 @@
 {{- end }}
 {{- $escalates = or $escalates $privileged }}
 {{- $needsCapabilities = or $needsCapabilities $privileged }}
+{{- /* scc.dropAllCapabilities overrides the detection above: false never drops, true always drops ALL */}}
+{{- if has "false" $modes }}
+{{-   $needsCapabilities = true }}
+{{- else if has "true" $modes }}
+{{-   $needsCapabilities = false }}
+{{- end }}
 {{- $hostPorts := false }}
 {{- range $cfg := $cfgs }}
 {{-   range $c := concat (dig "initContainers" (list) $cfg) (dig "extraContainers" (list) $cfg) }}

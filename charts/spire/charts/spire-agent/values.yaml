@@ -62,8 +62,8 @@ securityContext: {}
   # runAsUser: 1000
 
 scc:
-  ## @param scc.dropAllCapabilities On OpenShift, drop all capabilities in the agent pod unless the chart detects a container needs them. Set to false for a case it misses
-  dropAllCapabilities: true
+  ## @param scc.dropAllCapabilities On OpenShift, whether the agent pod drops all capabilities: auto (drop them unless the chart detects a container needs them), true (always drop) or false (never drop)
+  dropAllCapabilities: auto
 
 ## @param resources [object] Resource requests and limits for the spire-agent container and all its initContainers
 resources: {}

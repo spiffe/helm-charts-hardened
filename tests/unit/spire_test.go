@@ -1232,6 +1232,48 @@ spire-agent:
       scc:
         dropAllCapabilities: false
 `, false),
+			Entry("when scc.dropAllCapabilities is auto", `
+global:
+  openshift: true
+spire-agent:
+  scc:
+    dropAllCapabilities: auto
+`, true),
+			Entry("with a custom plugin when scc.dropAllCapabilities is true", `
+global:
+  openshift: true
+spire-agent:
+  scc:
+    dropAllCapabilities: true
+  customPlugins:
+    workloadAttestor:
+      example:
+        plugin_cmd: /app/example-attestor
+        plugin_checksum: abc
+`, true),
+			Entry("with an fsGroup when one agent profile sets scc.dropAllCapabilities to true", `
+global:
+  openshift: true
+spire-agent:
+  podSecurityContext:
+    fsGroup: 1000
+  agents:
+    other:
+      scc:
+        dropAllCapabilities: true
+`, true),
+			Entry("not when scc.dropAllCapabilities is false in one agent profile and true in another", `
+global:
+  openshift: true
+spire-agent:
+  agents:
+    one:
+      scc:
+        dropAllCapabilities: true
+    two:
+      scc:
+        dropAllCapabilities: false
+`, false),
 			Entry("with an extra volume that isn't a hostPath", `
 global:
   openshift: true
@@ -1242,6 +1284,16 @@ spire-agent:
         name: example
 `, true),
 		)
+		It("fails when scc.dropAllCapabilities isn't auto, true or false", func() {
+			_, err := ValueStringRender(chart, `
+global:
+  openshift: true
+spire-agent:
+  scc:
+    dropAllCapabilities: yes-please
+`)
+			Expect(err).Should(MatchError(ContainSubstring("spire-agent.scc.dropAllCapabilities must be auto, true or false")))
+		})
 	})
 	Describe("spire-agent NET_BIND_SERVICE", func() {
 		sccTmpl := "spire/charts/spire-agent/templates/scc-spire-agent.yaml"
@@ -1257,6 +1309,13 @@ spire-agent:
 `
 		It("is allowed by the SCC and added to the agent container for a port below 1024 on OpenShift", func() {
 			objs, err := ValueStringRender(chart, "global:\n  openshift: true\n"+lowPort)
+			Expect(err).Should(Succeed())
+			Expect(objs[sccTmpl]).Should(ContainSubstring("allowedCapabilities:\n  - NET_BIND_SERVICE\n"))
+			Expect(objs[sccTmpl]).Should(ContainSubstring("requiredDropCapabilities:\n  - ALL\n"))
+			Expect(objs[dsTmpl]).Should(ContainSubstring("capabilities:\n              add:\n              - NET_BIND_SERVICE\n"))
+		})
+		It("is still allowed and added for a port below 1024 when scc.dropAllCapabilities is true", func() {
+			objs, err := ValueStringRender(chart, "global:\n  openshift: true\n"+lowPort+"  scc:\n    dropAllCapabilities: true\n")
 			Expect(err).Should(Succeed())
 			Expect(objs[sccTmpl]).Should(ContainSubstring("allowedCapabilities:\n  - NET_BIND_SERVICE\n"))
 			Expect(objs[sccTmpl]).Should(ContainSubstring("requiredDropCapabilities:\n  - ALL\n"))
