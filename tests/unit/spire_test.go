@@ -1307,20 +1307,38 @@ spire-agent:
       enabled: true
       port: 80
 `
-		It("is allowed by the SCC and added to the agent container for a port below 1024 on OpenShift", func() {
-			objs, err := ValueStringRender(chart, "global:\n  openshift: true\n"+lowPort)
+		DescribeTable("is allowed by the SCC and added to the agent container for a port below 1024 on OpenShift", func(values string) {
+			objs, err := ValueStringRender(chart, "global:\n  openshift: true\n"+values)
 			Expect(err).Should(Succeed())
 			Expect(objs[sccTmpl]).Should(ContainSubstring("allowedCapabilities:\n  - NET_BIND_SERVICE\n"))
 			Expect(objs[sccTmpl]).Should(ContainSubstring("requiredDropCapabilities:\n  - ALL\n"))
 			Expect(objs[dsTmpl]).Should(ContainSubstring("capabilities:\n              add:\n              - NET_BIND_SERVICE\n"))
-		})
-		It("is still allowed and added for a port below 1024 when scc.dropAllCapabilities is true", func() {
-			objs, err := ValueStringRender(chart, "global:\n  openshift: true\n"+lowPort+"  scc:\n    dropAllCapabilities: true\n")
-			Expect(err).Should(Succeed())
-			Expect(objs[sccTmpl]).Should(ContainSubstring("allowedCapabilities:\n  - NET_BIND_SERVICE\n"))
-			Expect(objs[sccTmpl]).Should(ContainSubstring("requiredDropCapabilities:\n  - ALL\n"))
-			Expect(objs[dsTmpl]).Should(ContainSubstring("capabilities:\n              add:\n              - NET_BIND_SERVICE\n"))
-		})
+		},
+			Entry("for httpChallenge", lowPort),
+			Entry("when scc.dropAllCapabilities is true", lowPort+"  scc:\n    dropAllCapabilities: true\n"),
+			Entry("for prometheus turned on globally", `
+  telemetry:
+    prometheus:
+      enabled: true
+spire-agent:
+  telemetry:
+    prometheus:
+      port: 443
+`),
+			Entry("for an agent profile that only sets the port", `
+spire-agent:
+  nodeAttestor:
+    k8sPSAT:
+      enabled: false
+    httpChallenge:
+      enabled: true
+  agents:
+    other:
+      nodeAttestor:
+        httpChallenge:
+          port: 80
+`),
+		)
 		It("is not allowed or added by default", func() {
 			objs, err := ValueStringRender(chart, "global:\n  openshift: true\n")
 			Expect(err).Should(Succeed())

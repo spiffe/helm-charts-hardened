@@ -247,15 +247,22 @@ erroring.
 {{- end }}
 
 {{/*
-Prints "true" when the agent listens on a port below 1024, which needs NET_BIND_SERVICE. Takes the agent's values.
+Prints "true" when prometheus metrics are on. Takes a context with the agent's values.
+*/}}
+{{- define "spire-agent.prometheus-enabled" }}
+{{- if or (dig "telemetry" "prometheus" "enabled" .Values.telemetry.prometheus.enabled .Values.global) (and (dig "spire" "recommendations" "enabled" false .Values.global) (dig "spire" "recommendations" "prometheus" true .Values.global)) }}true{{ end }}
+{{- end }}
+
+{{/*
+Prints "true" when the agent listens on a port below 1024, which needs NET_BIND_SERVICE. Takes a context with the agent's values.
 */}}
 {{- define "spire-agent.binds-low-port" }}
-{{- $ports := list (dig "healthChecks" "port" 0 .) }}
-{{- if eq (dig "nodeAttestor" "httpChallenge" "enabled" false . | toString) "true" }}
-{{-   $ports = append $ports (dig "nodeAttestor" "httpChallenge" "port" 0 .) }}
+{{- $ports := list .Values.healthChecks.port }}
+{{- if eq (.Values.nodeAttestor.httpChallenge.enabled | toString) "true" }}
+{{-   $ports = append $ports .Values.nodeAttestor.httpChallenge.port }}
 {{- end }}
-{{- if eq (dig "telemetry" "prometheus" "enabled" false . | toString) "true" }}
-{{-   $ports = append $ports (dig "telemetry" "prometheus" "port" 0 .) }}
+{{- if include "spire-agent.prometheus-enabled" . }}
+{{-   $ports = append $ports .Values.telemetry.prometheus.port }}
 {{- end }}
 {{- $low := false }}
 {{- range $port := $ports }}

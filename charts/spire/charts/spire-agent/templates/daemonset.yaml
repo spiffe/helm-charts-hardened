@@ -27,9 +27,10 @@
 {{-   $podSecurityContext =  mergeOverwrite (dict "runAsUser" 0 "runAsGroup" 0) .Values.podSecurityContext }}
 {{-   $_ := set $mainSecurityContext "privileged" true }}
 {{- end }}
-{{- $agentSecurityContext := deepCopy $mainSecurityContext }}
+{{- $agentSecurityContext := $mainSecurityContext }}
 {{- /* on OpenShift the SCC drops all capabilities, so add back NET_BIND_SERVICE for a port below 1024 */}}
-{{- if and (eq (.Values.global.openshift | toString) "true") (include "spire-agent.binds-low-port" (.Values | toYaml | fromYaml)) }}
+{{- if and (eq (.Values.global.openshift | toString) "true") (include "spire-agent.binds-low-port" .) }}
+{{-   $agentSecurityContext = deepCopy $mainSecurityContext }}
 {{-   $capabilities := dig "capabilities" dict $agentSecurityContext }}
 {{-   $_ := set $capabilities "add" (append (dig "add" (list) $capabilities) "NET_BIND_SERVICE" | uniq) }}
 {{-   $_ := set $agentSecurityContext "capabilities" $capabilities }}
@@ -372,7 +373,7 @@ spec:
           ports:
             - containerPort: {{ .Values.healthChecks.port }}
               name: healthz
-            {{- if or (dig "telemetry" "prometheus" "enabled" .Values.telemetry.prometheus.enabled .Values.global) (and (dig "spire" "recommendations" "enabled" false .Values.global) (dig "spire" "recommendations" "prometheus" true .Values.global)) }}
+            {{- if include "spire-agent.prometheus-enabled" . }}
             - containerPort: {{ .Values.telemetry.prometheus.port }}
               name: prom
             {{- end }}
