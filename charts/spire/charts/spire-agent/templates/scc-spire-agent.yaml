@@ -2,7 +2,6 @@
 {{- $privileged := false }}
 {{- $escalates := false }}
 {{- $needsCapabilities := false }}
-{{- $netBindService := false }}
 {{- $cfgs := list (.Values | toYaml | fromYaml) }}
 {{- range $a := (.Values.agents | default dict) }}
 {{-   $cfgs = append $cfgs ($a | toYaml | fromYaml) }}
@@ -31,6 +30,12 @@
 {{-       $needsCapabilities = true }}
 {{-     end }}
 {{-   end }}
+{{- /* binding a port below 1024 needs NET_BIND_SERVICE. A disabled listener's port counts too, to keep the check simple */}}
+{{-   range $port := list (dig "healthChecks" "port" 0 $cfg) (dig "nodeAttestor" "httpChallenge" "port" 0 $cfg) (dig "telemetry" "prometheus" "port" 0 $cfg) }}
+{{-     if and (gt (int $port) 0) (lt (int $port) 1024) }}
+{{-       $needsCapabilities = true }}
+{{-     end }}
+{{-   end }}
 {{-   range $v := (dig "extraVolumes" (list) $cfg) }}
 {{-     if hasKey $v "hostPath" }}
 {{-       $needsCapabilities = true }}
@@ -49,17 +54,6 @@
 {{-   $needsCapabilities = true }}
 {{- else if eq $mode "true" }}
 {{-   $needsCapabilities = false }}
-{{- end }}
-{{- /* a port below 1024 only needs NET_BIND_SERVICE, which the agent container adds.
-       Check each agent profile merged over the defaults, as the DaemonSet renders it */}}
-{{- range $name := concat (list "default") (keys (.Values.agents | default dict)) | uniq }}
-{{-   $ctx := dict "Values" $.Values }}
-{{-   if hasKey ($.Values.agents | default dict) $name }}
-{{-     $ctx = dict "Values" (mergeOverwrite (deepCopy $.Values) (index $.Values.agents $name)) }}
-{{-   end }}
-{{-   if include "spire-agent.binds-low-port" $ctx }}
-{{-     $netBindService = true }}
-{{-   end }}
 {{- end }}
 {{- $hostPorts := false }}
 {{- range $cfg := $cfgs }}
@@ -100,12 +94,7 @@ volumes:
   - projected
   - secret
   - emptyDir
-{{- if $netBindService }}
-allowedCapabilities:
-  - NET_BIND_SERVICE
-{{- else }}
 allowedCapabilities: null
-{{- end }}
 allowHostDirVolumePlugin: true
 allowHostIPC: false
 allowHostNetwork: true
