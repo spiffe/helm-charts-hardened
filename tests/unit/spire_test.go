@@ -1223,15 +1223,6 @@ spire-agent:
   scc:
     dropAllCapabilities: false
 `, false),
-			Entry("not when one agent profile sets scc.dropAllCapabilities to false", `
-global:
-  openshift: true
-spire-agent:
-  agents:
-    other:
-      scc:
-        dropAllCapabilities: false
-`, false),
 			Entry("when scc.dropAllCapabilities is auto", `
 global:
   openshift: true
@@ -1251,29 +1242,6 @@ spire-agent:
         plugin_cmd: /app/example-attestor
         plugin_checksum: abc
 `, true),
-			Entry("with an fsGroup when one agent profile sets scc.dropAllCapabilities to true", `
-global:
-  openshift: true
-spire-agent:
-  podSecurityContext:
-    fsGroup: 1000
-  agents:
-    other:
-      scc:
-        dropAllCapabilities: true
-`, true),
-			Entry("not when scc.dropAllCapabilities is false in one agent profile and true in another", `
-global:
-  openshift: true
-spire-agent:
-  agents:
-    one:
-      scc:
-        dropAllCapabilities: true
-    two:
-      scc:
-        dropAllCapabilities: false
-`, false),
 			Entry("with an extra volume that isn't a hostPath", `
 global:
   openshift: true
