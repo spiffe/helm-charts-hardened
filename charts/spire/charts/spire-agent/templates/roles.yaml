@@ -10,7 +10,11 @@ rules:
     resources:
       - pods
       - nodes
+      {{- if .Values.workloadAttestors.k8s.kubeletFineGrainedAuthz }}
+      - nodes/pods
+      {{- else }}
       - nodes/proxy
+      {{- end }}
     verbs: ["get"]
   {{- if .Values.workloadAttestors.k8s.namespaceLabels.enabled }}
   - apiGroups: [""]

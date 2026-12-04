@@ -65,6 +65,16 @@
 {{-     end }}
 {{-   end }}
 {{- end }}
+{{- $hostNetwork := false }}
+{{- range $name := (concat (list "default") (keys (.Values.agents | default dict))) | uniq }}
+{{-   $values := deepCopy $.Values }}
+{{-   if hasKey ($.Values.agents | default dict) $name }}
+{{-     $values = mergeOverwrite $values (index $.Values.agents $name) }}
+{{-   end }}
+{{-   if eq (include "spire-agent.host-network" (dict "Release" $.Release "Chart" $.Chart "Values" $values)) "true" }}
+{{-     $hostNetwork = true }}
+{{-   end }}
+{{- end }}
 {{- $seccomp := list "runtime/default" }}
 {{- range $cfg := $cfgs }}
 {{-   range $sc := list (dig "securityContext" "seccompProfile" dict $cfg) (dig "podSecurityContext" "seccompProfile" dict $cfg) }}
@@ -97,7 +107,7 @@ volumes:
 allowedCapabilities: null
 allowHostDirVolumePlugin: true
 allowHostIPC: false
-allowHostNetwork: true
+allowHostNetwork: {{ $hostNetwork }}
 allowHostPID: true
 allowHostPorts: {{ $hostPorts }}
 allowPrivilegeEscalation: {{ $escalates }}

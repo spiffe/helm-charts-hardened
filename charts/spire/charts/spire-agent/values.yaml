@@ -252,6 +252,8 @@ workloadAttestors:
         basePath: /var/lib/kubelet/pki
         ## @param workloadAttestors.k8s.verification.hostCert.fileName File name where kubelet places its certificates. If blank, it will be auto detected.
         fileName: ""
+    ## @param workloadAttestors.k8s.kubeletFineGrainedAuthz If true, the agent's ClusterRole grants get on nodes/pods instead of nodes/proxy, which also allows running commands in any container on the node. Requires the kubelet's KubeletFineGrainedAuthz feature, on by default since Kubernetes 1.33. Defaults to false
+    kubeletFineGrainedAuthz: false
     ## @param workloadAttestors.k8s.disableContainerSelectors Set to true if using holdApplicationUntilProxyStarts in Istio
     disableContainerSelectors: false
     ## @param workloadAttestors.k8s.useNewContainerLocator If true, enables the new container locator algorithm that has support for cgroups v2. Defaults to true
