@@ -11,7 +11,6 @@ End-to-end exercise of `jwtSVIDExec`-based `kubeConfigs` entries combined with `
 
 ## Requirements
 
-- A `spire-controller-manager` image build that supports connecting to the SPIRE Server over TCP (the `spireServerAddress`/`workloadAPIAddr` configuration fields). Until a release with this support is published upstream, override `spire-server.controllerManager.image` with a compatible build.
 - Kubernetes 1.34+ on the target cluster (structured authentication configuration is GA in 1.34). On 1.33 the target kind config enables the `StructuredAuthenticationConfiguration` feature gate; older versions are not supported by this example.
 
 ## Running

@@ -136,6 +136,10 @@ data:
 {{- $webhooksEnabled = $root.Values.controllerManager.validatingWebhookConfiguration.enabled }}
 {{- end }}
 {{- $metricsEnabled := or (dig "telemetry" "prometheus" "enabled" $root.Values.telemetry.prometheus.enabled $root.Values.global) (and (dig "spire" "recommendations" "enabled" false $root.Values.global) (dig "spire" "recommendations" "prometheus" true $root.Values.global)) }}
+{{- $tokenAudience := $root.Values.controllerManager.standalone.agent.audience }}
+{{- if and (eq $tokenAudience "") (gt (len $root.Values.nodeAttestor.k8sPSAT.audience) 0) }}
+{{- $tokenAudience = index $root.Values.nodeAttestor.k8sPSAT.audience 0 }}
+{{- end }}
 {{- $jwtExecNeeded := include "spire-controller-manager.standalone-instance-jwt-exec-needed" . | eq "true" }}
 {{- $agentSocketPath := include "spire-controller-manager.standalone-agent-socket-path" $root }}
 {{- $attestorCluster := include "spire-controller-manager.standalone-instance-attestor-cluster-name" . }}
@@ -235,6 +239,24 @@ data:
       live_path = "/live"
       ready_path = "/ready"
     }
+    {{- if or $metricsEnabled $root.Values.telemetry.datadog.enabled }}
+
+    telemetry {
+      {{- if $metricsEnabled }}
+      Prometheus {
+        host = "0.0.0.0"
+        port = 9988
+      }
+      {{- end }}
+      {{- if $root.Values.telemetry.datadog.enabled }}
+      DogStatsd = [
+        {
+          address = "{{ $root.Values.telemetry.datadog.address }}:{{ $root.Values.telemetry.datadog.port }}"
+        }
+      ]
+      {{- end }}
+    }
+    {{- end }}
 ---
 apiVersion: apps/v1
 kind: Deployment
@@ -294,6 +316,11 @@ spec:
           image: {{ template "spire-lib.image" (dict "appVersion" $root.Chart.AppVersion "image" $root.Values.controllerManager.standalone.agent.image "global" $root.Values.global) }}
           imagePullPolicy: {{ $root.Values.controllerManager.standalone.agent.image.pullPolicy }}
           args: ["-config", "/opt/spire/conf/agent/agent.conf"]
+          {{- if $metricsEnabled }}
+          ports:
+            - containerPort: 9988
+              name: prom
+          {{- end }}
           resources:
             {{- toYaml $root.Values.controllerManager.standalone.agent.resources | nindent 12 }}
           volumeMounts:
@@ -397,7 +424,9 @@ spec:
               - serviceAccountToken:
                   path: spire-agent
                   expirationSeconds: 7200
-                  audience: spire-server
+                  {{- if ne $tokenAudience "" }}
+                  audience: {{ $tokenAudience }}
+                  {{- end }}
         - name: controller-manager-config
           configMap:
             name: {{ include "spire-controller-manager.fullname" $root }}
@@ -437,6 +466,7 @@ spec:
     matchLabels:
       {{- include "spire-controller-manager.standalone-instance-selectorLabels" . | nindent 6 }}
   podMetricsEndpoints:
+    - port: prom
     - port: pm-cm
   {{- if ne (include "spire-server.podMonitor.namespace" $root) (include "spire-server.namespace" $root) }}
   namespaceSelector:

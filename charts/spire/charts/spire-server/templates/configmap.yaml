@@ -241,6 +241,10 @@ plugins:
           {{- end }}
           {{- end }}
           {{- if and (eq ($root.Values.controllerManager.enabled | toString) "true") (eq $root.Values.controllerManager.deploymentMode "standalone") }}
+          {{- $standaloneAudience := $root.Values.nodeAttestor.k8sPSAT.audience }}
+          {{- if ne $root.Values.controllerManager.standalone.agent.audience "" }}
+          {{- $standaloneAudience = list $root.Values.controllerManager.standalone.agent.audience }}
+          {{- end }}
           {{/*
           Dedicated k8s_psat cluster profile for the standalone controller
           manager's own in-pod spire-agent sidecar. Scoped via
@@ -253,10 +257,9 @@ plugins:
           */}}
         - {{ include "spire-controller-manager.standalone-attestor-cluster-name" $root }}:
             service_account_allow_list: [{{ printf "%s:%s" (include "spire-server.namespace" $root) (include "spire-controller-manager.standalone-serviceAccountName" $root) | quote }}]
-            audience: {{ $root.Values.nodeAttestor.k8sPSAT.audience }}
+            audience: {{ $standaloneAudience }}
             use_pod_uid_for_agent_id: true
-          {{- end }}
-          {{- if and (eq ($root.Values.controllerManager.enabled | toString) "true") (eq $root.Values.controllerManager.deploymentMode "standalone") $root.Values.externalControllerManagers.enabled }}
+          {{- if $root.Values.externalControllerManagers.enabled }}
           {{/*
           Same as above, one additional dedicated k8s_psat cluster profile
           per external cluster the standalone controller manager
@@ -268,8 +271,9 @@ plugins:
           {{- range $name, $_ := (include "spire-controller-manager.standalone-clusters" $root | fromYaml) }}
         - {{ include "spire-controller-manager.standalone-cluster-attestor-cluster-name" (dict "root" $root "name" $name) }}:
             service_account_allow_list: [{{ printf "%s:%s" (include "spire-server.namespace" $root) (include "spire-controller-manager.standalone-cluster-serviceAccountName" (dict "root" $root "name" $name)) | quote }}]
-            audience: {{ $root.Values.nodeAttestor.k8sPSAT.audience }}
+            audience: {{ $standaloneAudience }}
             use_pod_uid_for_agent_id: true
+          {{- end }}
           {{- end }}
           {{- end }}
   {{- end }}

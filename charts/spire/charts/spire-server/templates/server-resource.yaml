@@ -83,7 +83,8 @@
 {{- range $name, $value := .Values.kubeConfigs }}
 {{-   if hasKey $value "jwtSVIDExec" }}{{ $jwtExecNeeded = true }}{{- end }}
 {{- end }}
-{{- $pluginLoaderNeeded := or .Values.credentialComposer.cel.enabled .Values.spireIdentityExchange.enabled (gt (len $pluginsToLoad) 0) $jwtExecNeeded }}
+{{- $standaloneControllerManager := and (eq (.Values.controllerManager.enabled | toString) "true") (eq .Values.controllerManager.deploymentMode "standalone") }}
+{{- $pluginLoaderNeeded := or .Values.credentialComposer.cel.enabled .Values.spireIdentityExchange.enabled (gt (len $pluginsToLoad) 0) $jwtExecNeeded $standaloneControllerManager }}
 {{- if not .Values.externalServer }}
 apiVersion: apps/v1
 {{- if eq .Values.kind "statefulset" }}
@@ -148,6 +149,7 @@ spec:
         {{- toYaml . | nindent 8 }}
       {{- end }}
       serviceAccountName: {{ include "spire-server.serviceAccountName" . }}
+      shareProcessNamespace: true
       securityContext:
         {{- $podSecurityContext | toYaml | nindent 8 }}
       {{- include "spire-lib.default_cluster_priority_class_name" . | nindent 6 }}
@@ -238,7 +240,7 @@ spec:
               mountPath: /plugins
           imagePullPolicy: {{ $plugin.image.pullPolicy }}
         {{- end }}
-        {{- if $pluginLoaderNeeded }}
+        {{- if and $pluginLoaderNeeded (not $standaloneControllerManager) }}
         - name: finalize-plugins
           securityContext:
             {{- include "spire-lib.securitycontext" . | nindent 12 }}
@@ -291,28 +293,6 @@ spec:
             runAsUser: 0
             runAsGroup: 0
       {{- end }}
-      {{- if and (eq (.Values.controllerManager.enabled | toString) "true") (eq .Values.controllerManager.deploymentMode "standalone") }}
-        - name: bootstrap-tools
-          # Copies a busybox binary into a shared emptyDir so the
-          # spire-server container's postStart hook (below) can exec a
-          # real shell and retry in a loop until the admin socket is
-          # actually open, instead of racing spire-server's own startup on
-          # a single, immediate attempt - the spire-server image itself
-          # ships no shell at all, only the spire-server binary.
-          image: {{ template "spire-lib.image" (dict "image" .Values.chown.image "global" .Values.global) }}
-          imagePullPolicy: {{ .Values.chown.image.pullPolicy }}
-          command:
-            - sh
-            - -c
-            - |
-              cp /bin/busybox /shared-tools/busybox
-              chmod +x /shared-tools/busybox
-          resources:
-            {{- toYaml .Values.chown.resources | nindent 12 }}
-          volumeMounts:
-            - name: shared-tools
-              mountPath: /shared-tools
-      {{- end }}
       {{- if and .Values.upstreamAuthority.certManager.enabled .Values.upstreamAuthority.certManager.ca.create }}
         - name: wait
           securityContext:
@@ -338,15 +318,15 @@ spec:
             {{- include "spire-lib.securitycontext" . | nindent 12 }}
           image: {{ template "spire-lib.image" (dict "appVersion" $.Chart.AppVersion "image" .Values.image "global" .Values.global) }}
           imagePullPolicy: {{ .Values.image.pullPolicy }}
-          {{- if and (eq (.Values.controllerManager.enabled | toString) "true") (eq .Values.controllerManager.deploymentMode "standalone") }}
+          {{- if $standaloneControllerManager }}
           lifecycle:
             postStart:
               exec:
                 # Applies the standalone controller manager's bootstrap
                 # registration entries (see controller-manager-standalone.yaml),
                 # retrying in a loop (via the busybox shell copied into
-                # /shared-tools by the bootstrap-tools init container
-                # above) until the admin socket is actually open, instead
+                # /plugins by the init-plugins init container above)
+                # until the admin socket is actually open, instead
                 # of racing spire-server's own startup on a single,
                 # immediate attempt - a postStart hook fires concurrently
                 # with the container's own entrypoint, well before
@@ -364,7 +344,7 @@ spec:
                 # a previous run are already in the datastore, and it
                 # still self-heals if the datastore is ever wiped.
                 command:
-                  - /shared-tools/busybox
+                  - /plugins/busybox
                   - sh
                   - -c
                   - |
@@ -384,7 +364,7 @@ spec:
                         fi
                       fi
                       i=$((i + 1))
-                      /shared-tools/busybox sleep 1
+                      /plugins/busybox sleep 1
                     done
                     exit 1
           {{- end }}
@@ -580,12 +560,9 @@ spec:
             - name: server-tmp
               mountPath: /tmp
               readOnly: false
-            {{- if and (eq (.Values.controllerManager.enabled | toString) "true") (eq .Values.controllerManager.deploymentMode "standalone") }}
+            {{- if $standaloneControllerManager }}
             - name: controller-manager-standalone-bootstrap
               mountPath: /controller-manager-standalone-bootstrap
-              readOnly: true
-            - name: shared-tools
-              mountPath: /shared-tools
               readOnly: true
             {{- end }}
         {{- include "spire-controller-manager.containers" . | nindent 8 }}
@@ -860,8 +837,6 @@ spec:
         - name: controller-manager-standalone-bootstrap
           configMap:
             name: {{ include "spire-controller-manager.standalone-fullname" . }}-bootstrap-entries
-        - name: shared-tools
-          emptyDir: {}
         {{- end }}
         {{- end }}
         {{- if eq (.Values.tornjak.enabled | toString) "true" }}

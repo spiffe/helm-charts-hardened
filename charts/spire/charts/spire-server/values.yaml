@@ -699,6 +699,8 @@ controllerManager:
       ## @param controllerManager.standalone.serviceAccount.annotations [object] Annotations for the standalone controller manager ServiceAccount
       annotations: {}
     agent:
+      ## @param controllerManager.standalone.agent.audience Intended audience of the projected ServiceAccount token for the standalone Deployment's own in-pod spire-agent sidecar. If empty, defaults to the first entry in nodeAttestor.k8sPSAT.audience (or omits audience when nodeAttestor.k8sPSAT.audience is empty).
+      audience: ""
       ## @param controllerManager.standalone.agent.logLevel The log level for the standalone Deployment's own in-pod spire-agent sidecar
       logLevel: info
       image:

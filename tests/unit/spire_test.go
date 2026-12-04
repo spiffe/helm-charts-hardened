@@ -1043,11 +1043,37 @@ spire-server:
 			objs, err := ValueStringRender(chart, standalone)
 			Expect(err).Should(Succeed())
 			serverResource := objs["spire/charts/spire-server/templates/server-resource.yaml"]
+			Expect(serverResource).Should(ContainSubstring("shareProcessNamespace: true"))
+			Expect(serverResource).Should(ContainSubstring("name: init-plugins"))
+			Expect(serverResource).ShouldNot(ContainSubstring("name: finalize-plugins"))
+			Expect(serverResource).Should(ContainSubstring("/plugins/busybox"))
 			Expect(serverResource).Should(ContainSubstring("postStart"))
 			Expect(serverResource).Should(ContainSubstring("entry"))
 			Expect(serverResource).Should(ContainSubstring("create"))
 			Expect(serverResource).Should(ContainSubstring("-data=/controller-manager-standalone-bootstrap/entries.json"))
 			Expect(serverResource).Should(ContainSubstring("checksum/controller-manager-standalone-bootstrap:"))
+		})
+
+		It("allows configuring the standalone agent's PSAT audience", func() {
+			objs, err := ValueStringRender(chart, standalone+`
+    standalone:
+      agent:
+        audience: custom-standalone-audience
+`)
+			Expect(err).Should(Succeed())
+			standaloneManifest := objs["spire/charts/spire-server/templates/controller-manager-standalone.yaml"]
+			Expect(standaloneManifest).Should(ContainSubstring("audience: custom-standalone-audience"))
+			serverConfig := objs["spire/charts/spire-server/templates/configmap.yaml"]
+			Expect(serverConfig).Should(ContainSubstring(`"custom-standalone-audience"`))
+
+			objs, err = ValueStringRender(chart, standalone+`
+  nodeAttestor:
+    k8sPSAT:
+      audience: []
+`)
+			Expect(err).Should(Succeed())
+			standaloneManifest = objs["spire/charts/spire-server/templates/controller-manager-standalone.yaml"]
+			Expect(standaloneManifest).ShouldNot(ContainSubstring("audience:"))
 		})
 
 		It("renders a single ControllerManagerConfig that dials the SPIRE Server over TCP", func() {
@@ -1280,9 +1306,14 @@ spire-server:
       enabled: true
       podMonitor:
         enabled: true
+    datadog:
+      enabled: true
 `)
 			Expect(err).Should(Succeed())
 			standaloneManifest = objs["spire/charts/spire-server/templates/controller-manager-standalone.yaml"]
+			Expect(standaloneManifest).Should(ContainSubstring("Prometheus {"))
+			Expect(standaloneManifest).Should(ContainSubstring("DogStatsd = ["))
+			Expect(standaloneManifest).Should(ContainSubstring("name: prom"))
 			Expect(standaloneManifest).Should(ContainSubstring("name: pm-cm"))
 			Expect(standaloneManifest).Should(ContainSubstring("kind: PodMonitor"))
 		})
