@@ -73,6 +73,9 @@ agent:
   {{- with .Values.availabilityTarget }}
   availability_target: {{ . | quote }}
   {{- end }}
+  {{- with .Values.workloadX509SvidKeyType }}
+  workload_x509_svid_key_type: {{ . | quote }}
+  {{- end }}
   {{- if .Values.sds.enabled }}
   sds:
     default_svid_name: {{ .Values.sds.defaultSVIDName | quote }}
