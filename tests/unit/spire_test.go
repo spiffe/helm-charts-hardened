@@ -185,6 +185,20 @@ spire-server:
 			notes := objs["spire/charts/spire-server/templates/configmap.yaml"]
 			Expect(notes).Should(ContainSubstring("abc123"))
 		})
+		It("defaults ca privateKey size to 384", func() {
+			objs, err := ValueStringRender(chart, `
+spire-server:
+  upstreamAuthority:
+    certManager:
+      enabled: true
+      ca:
+        create: true
+`)
+			Expect(err).Should(Succeed())
+			issuer := objs["spire/charts/spire-server/templates/issuer.yaml"]
+			Expect(issuer).Should(ContainSubstring("algorithm: ECDSA"))
+			Expect(issuer).Should(ContainSubstring("size: 384"))
+		})
 	})
 	Describe("spire-server.customPlugin.tpm", func() {
 		It("plugin set ok", func() {
