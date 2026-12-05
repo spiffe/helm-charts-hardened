@@ -36,12 +36,18 @@
 {{- if and (ne (.Values.kubeletConnectByHostname | toString) "") (and (hasKey .Values "kubeletAddress") (ne .Values.kubeletAddress.mode "") (ne .Values.kubeletAddress.mode "auto")) }}
 {{-   fail "Both kubeletConnectByHostname (deprecated) and kubeletAddress.mode are set. Please use only kubeletAddress.mode." }}
 {{- end }}
+{{- if and (ne (.Values.agentSVIDKeyType | toString) "") (not (has .Values.agentSVIDKeyType (list "rsa-2048" "rsa-4096" "ec-p256" "ec-p384" "ml-dsa-44" "ml-dsa-65" "ml-dsa-87"))) }}
+{{-   fail (printf "agentSVIDKeyType must be one of [rsa-2048, rsa-4096, ec-p256, ec-p384, ml-dsa-44, ml-dsa-65, ml-dsa-87], got: %s" .Values.agentSVIDKeyType) }}
+{{- end }}
 {{- end }}
 {{- define "spire-agent.yaml-config" -}}
 {{- $trustDomain := include "spire-lib.trust-domain" . }}
 agent:
   {{- if .Values.sockets.admin.enabled }}
   admin_socket_path: /tmp/spire-agent/private/admin.sock
+  {{- end }}
+  {{- with .Values.agentSVIDKeyType }}
+  agent_svid_key_type: {{ . | quote }}
   {{- end }}
   {{- with .Values.authorizedDelegates }}
   authorized_delegates:

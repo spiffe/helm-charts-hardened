@@ -511,6 +511,31 @@ spire-agent:
 			Expect(notes).Should(ContainSubstring("join_token"))
 		})
 	})
+	Describe("spire-agent.agentSVIDKeyType", func() {
+		It("omits agent_svid_key_type when unset", func() {
+			objs, err := ValueStringRender(chart, "")
+			Expect(err).Should(Succeed())
+			cm := objs["spire/charts/spire-agent/templates/configmap.yaml"]
+			Expect(cm).ShouldNot(ContainSubstring("agent_svid_key_type"))
+		})
+		It("sets agent_svid_key_type when configured", func() {
+			objs, err := ValueStringRender(chart, `
+spire-agent:
+  agentSVIDKeyType: ec-p384
+`)
+			Expect(err).Should(Succeed())
+			cm := objs["spire/charts/spire-agent/templates/configmap.yaml"]
+			Expect(cm).Should(ContainSubstring(`"agent_svid_key_type": "ec-p384"`))
+		})
+		It("rejects invalid agentSVIDKeyType", func() {
+			_, err := ValueStringRender(chart, `
+spire-agent:
+  agentSVIDKeyType: invalid-key
+`)
+			Expect(err).Should(HaveOccurred())
+			Expect(err.Error()).Should(ContainSubstring("agentSVIDKeyType must be one of [rsa-2048, rsa-4096, ec-p256, ec-p384, ml-dsa-44, ml-dsa-65, ml-dsa-87], got: invalid-key"))
+		})
+	})
 	Describe("tornjak-frontend.resources", func() {
 		frontendResources := func(values string) map[string]any {
 			objs, err := ValueStringRender(chart, `
