@@ -1164,6 +1164,225 @@ spire-agent:
 			Expect(objs[sccTmpl]).Should(ContainSubstring("  - unconfined\n"))
 			Expect(objs[sccTmpl]).Should(ContainSubstring("  - localhost/profiles/agent.json\n"))
 		})
+		DescribeTable("requires dropping all capabilities unless a container in the agent pod needs one", func(values string, dropAll bool) {
+			objs, err := ValueStringRender(chart, values)
+			Expect(err).Should(Succeed())
+			if dropAll {
+				Expect(objs[sccTmpl]).Should(ContainSubstring("requiredDropCapabilities:\n  - ALL\n"))
+			} else {
+				Expect(objs[sccTmpl]).Should(ContainSubstring("requiredDropCapabilities: null\n"))
+			}
+		},
+			Entry("by default", `
+global:
+  openshift: true
+`, true),
+			Entry("with the recommended security contexts", `
+global:
+  openshift: true
+  spire:
+    recommendations:
+      enabled: true
+      strictMode: false
+`, true),
+			Entry("not for the tpmDirect attestor, which runs privileged", `
+global:
+  openshift: true
+spire-agent:
+  nodeAttestor:
+    k8sPSAT:
+      enabled: false
+    tpmDirect:
+      enabled: true
+`, false),
+			Entry("not for a privileged agent", `
+global:
+  openshift: true
+spire-agent:
+  securityContext:
+    privileged: true
+`, false),
+			Entry("not with an fsGroup, as fsgroupfix runs chown as root", `
+global:
+  openshift: true
+spire-agent:
+  podSecurityContext:
+    fsGroup: 1000
+`, false),
+			Entry("not when one agent profile sets an fsGroup", `
+global:
+  openshift: true
+spire-agent:
+  agents:
+    other:
+      podSecurityContext:
+        fsGroup: 1000
+`, false),
+			Entry("not for an injected container that keeps the default capabilities", `
+global:
+  openshift: true
+spire-agent:
+  extraContainers:
+    - name: sidecar
+      image: busybox
+`, false),
+			Entry("not for an init container that keeps the default capabilities", `
+global:
+  openshift: true
+spire-agent:
+  initContainers:
+    - name: setup
+      image: busybox
+`, false),
+			Entry("with injected containers that drop all capabilities themselves", `
+global:
+  openshift: true
+spire-agent:
+  initContainers:
+    - name: setup
+      image: busybox
+      securityContext:
+        capabilities:
+          drop: [ALL]
+  extraContainers:
+    - name: sidecar
+      image: busybox
+      securityContext:
+        capabilities:
+          drop: [ALL]
+`, true),
+			Entry("not with a custom plugin, which runs with the agent's capabilities", `
+global:
+  openshift: true
+spire-agent:
+  customPlugins:
+    workloadAttestor:
+      example:
+        plugin_cmd: /app/example-attestor
+        plugin_checksum: abc
+`, false),
+			Entry("not for httpChallenge on a port below 1024, which needs NET_BIND_SERVICE", `
+global:
+  openshift: true
+spire-agent:
+  nodeAttestor:
+    k8sPSAT:
+      enabled: false
+    httpChallenge:
+      enabled: true
+      port: 80
+`, false),
+			Entry("for httpChallenge on a port above 1023", `
+global:
+  openshift: true
+spire-agent:
+  nodeAttestor:
+    k8sPSAT:
+      enabled: false
+    httpChallenge:
+      enabled: true
+      port: 8080
+`, true),
+			Entry("for httpChallenge on a random port", `
+global:
+  openshift: true
+spire-agent:
+  nodeAttestor:
+    k8sPSAT:
+      enabled: false
+    httpChallenge:
+      enabled: true
+`, true),
+			Entry("not for a health check port below 1024", `
+global:
+  openshift: true
+spire-agent:
+  healthChecks:
+    port: 80
+`, false),
+			Entry("not for a prometheus port below 1024", `
+global:
+  openshift: true
+spire-agent:
+  telemetry:
+    prometheus:
+      enabled: true
+      port: 443
+`, false),
+			Entry("not when one agent profile sets a port below 1024", `
+global:
+  openshift: true
+spire-agent:
+  agents:
+    other:
+      healthChecks:
+        port: 80
+`, false),
+			Entry("not with an unsupported built-in plugin, which runs with the agent's capabilities", `
+global:
+  openshift: true
+spire-agent:
+  unsupportedBuiltInPlugins:
+    workloadAttestor:
+      unix:
+        plugin_data:
+          discover_workload_path: true
+`, false),
+			Entry("not with an extra hostPath volume, whose files may need DAC_OVERRIDE", `
+global:
+  openshift: true
+spire-agent:
+  extraVolumes:
+    - name: host-data
+      hostPath:
+        path: /var/lib/example
+`, false),
+			Entry("not when scc.dropAllCapabilities is false", `
+global:
+  openshift: true
+spire-agent:
+  scc:
+    dropAllCapabilities: false
+`, false),
+			Entry("when scc.dropAllCapabilities is auto", `
+global:
+  openshift: true
+spire-agent:
+  scc:
+    dropAllCapabilities: auto
+`, true),
+			Entry("with a custom plugin when scc.dropAllCapabilities is true", `
+global:
+  openshift: true
+spire-agent:
+  scc:
+    dropAllCapabilities: true
+  customPlugins:
+    workloadAttestor:
+      example:
+        plugin_cmd: /app/example-attestor
+        plugin_checksum: abc
+`, true),
+			Entry("with an extra volume that isn't a hostPath", `
+global:
+  openshift: true
+spire-agent:
+  extraVolumes:
+    - name: extra-config
+      configMap:
+        name: example
+`, true),
+		)
+		It("fails when scc.dropAllCapabilities isn't auto, true or false", func() {
+			_, err := ValueStringRender(chart, `
+global:
+  openshift: true
+spire-agent:
+  scc:
+    dropAllCapabilities: yes-please
+`)
+			Expect(err).Should(MatchError(ContainSubstring("spire-agent.scc.dropAllCapabilities must be auto, true or false")))
+		})
 	})
 	Describe("spiffe-csi-driver.scc", func() {
 		It("allows the runtime/default seccomp profile the registrar uses", func() {
