@@ -135,6 +135,30 @@ var _ = Describe("Spire", func() {
 			Entry("independent JWT key type", "spire-server:\n  caKeyType: rsa-4096\n  jwtKeyType: ec-p256", "rsa-4096", "ec-p256"),
 		)
 	})
+	Describe("spire-agent.workloadX509SvidKeyType", func() {
+		agentConfig := func(values string) map[string]any {
+			objs, err := ValueStringRender(chart, values)
+			Expect(err).Should(Succeed())
+			var configMap struct {
+				Data map[string]string `json:"data"`
+			}
+			decoder := yamlutil.NewYAMLOrJSONDecoder(strings.NewReader(objs["spire/charts/spire-agent/templates/configmap.yaml"]), 4096)
+			for configMap.Data["agent.conf"] == "" {
+				Expect(decoder.Decode(&configMap)).Should(Succeed())
+			}
+			var config struct {
+				Agent map[string]any `json:"agent"`
+			}
+			Expect(json.Unmarshal([]byte(configMap.Data["agent.conf"]), &config)).Should(Succeed())
+			return config.Agent
+		}
+		It("is left out by default", func() {
+			Expect(agentConfig(``)).ShouldNot(HaveKey("workload_x509_svid_key_type"))
+		})
+		It("renders the configured key type", func() {
+			Expect(agentConfig("spire-agent:\n  workloadX509SvidKeyType: ec-p384")).Should(HaveKeyWithValue("workload_x509_svid_key_type", "ec-p384"))
+		})
+	})
 	Describe("telemetry.prometheus.tls", func() {
 		DescribeTable("renders the Prometheus TLS block", func(component, confKey, tlsValues string, expected any) {
 			values := fmt.Sprintf("%s:\n  telemetry:\n    prometheus:\n      enabled: true\n%s", component, tlsValues)
