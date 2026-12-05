@@ -1255,6 +1255,14 @@ pruneTOFUNodes: false
 ## @param maxAttestedNodeInfoStaleness How long to trust stale cache information about attested nodes. Set to "" to use the SPIRE default (0s). Increasing this can improve performance under high load by reducing datastore reads, at the cost of acting on slightly stale node state. Accepts Go duration strings (e.g. "10s", "1m").
 maxAttestedNodeInfoStaleness: ""
 
+## @param tlsConfig.minTLSVersion Minimum TLS version for the server's TLS listeners (gRPC API, federation bundle endpoint, Prometheus HTTPS), e.g. VersionTLS12 or VersionTLS13. If unset while another tlsConfig value is set, SPIRE uses TLS 1.2.
+## @param tlsConfig.cipherSuites [array] Allowed TLS 1.2 cipher suites for the server's TLS listeners. Ignored when minTLSVersion is VersionTLS13.
+## @param tlsConfig.curvePreferences [array] Preferred key exchange curves for the server's TLS listeners, in order, e.g. X25519MLKEM768, X25519, secp256r1. With a minimum of TLS 1.2 at least one classical curve is required.
+tlsConfig:
+  minTLSVersion: ""
+  cipherSuites: []
+  curvePreferences: []
+
 nodeAttestor:
   k8sPSAT:
     ## @param nodeAttestor.k8sPSAT.enabled Enable PSAT k8s nodeattestor

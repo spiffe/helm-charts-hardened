@@ -73,6 +73,22 @@ agent:
   {{- with .Values.availabilityTarget }}
   availability_target: {{ . | quote }}
   {{- end }}
+  {{- with .Values.tlsConfig }}
+  {{- if or .minTLSVersion .cipherSuites .curvePreferences }}
+  tls_config:
+    {{- with .minTLSVersion }}
+    min_tls_version: {{ . | quote }}
+    {{- end }}
+    {{- with .cipherSuites }}
+    cipher_suites:
+      {{- toYaml . | nindent 6 }}
+    {{- end }}
+    {{- with .curvePreferences }}
+    curve_preferences:
+      {{- toYaml . | nindent 6 }}
+    {{- end }}
+  {{- end }}
+  {{- end }}
   {{- if .Values.sds.enabled }}
   sds:
     default_svid_name: {{ .Values.sds.defaultSVIDName | quote }}

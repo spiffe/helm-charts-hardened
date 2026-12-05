@@ -135,6 +135,62 @@ var _ = Describe("Spire", func() {
 			Entry("independent JWT key type", "spire-server:\n  caKeyType: rsa-4096\n  jwtKeyType: ec-p256", "rsa-4096", "ec-p256"),
 		)
 	})
+	Describe("tlsConfig", func() {
+		tlsConfig := func(values, subchart, file, section string) (map[string]any, bool) {
+			objs, err := ValueStringRender(chart, values)
+			Expect(err).Should(Succeed())
+			var configMap struct {
+				Data map[string]string `json:"data"`
+			}
+			rendered := objs["spire/charts/"+subchart+"/templates/configmap.yaml"]
+			decoder := yamlutil.NewYAMLOrJSONDecoder(strings.NewReader(rendered), 4096)
+			for configMap.Data[file] == "" {
+				Expect(decoder.Decode(&configMap)).Should(Succeed())
+			}
+			var config map[string]map[string]any
+			Expect(json.Unmarshal([]byte(configMap.Data[file]), &config)).Should(Succeed())
+			tls, ok := config[section]["tls_config"].(map[string]any)
+			return tls, ok
+		}
+		DescribeTable("is left out by default", func(subchart, file, section string) {
+			_, ok := tlsConfig("", subchart, file, section)
+			Expect(ok).Should(BeFalse())
+		},
+			Entry("server", "spire-server", "server.conf", "server"),
+			Entry("agent", "spire-agent", "agent.conf", "agent"),
+		)
+		DescribeTable("renders every setting given", func(subchart, file, section string) {
+			tls, ok := tlsConfig(subchart+`:
+  tlsConfig:
+    minTLSVersion: VersionTLS12
+    cipherSuites:
+      - TLS_ECDHE_ECDSA_WITH_AES_128_GCM_SHA256
+    curvePreferences:
+      - X25519MLKEM768
+      - X25519
+`, subchart, file, section)
+			Expect(ok).Should(BeTrue())
+			Expect(tls).Should(Equal(map[string]any{
+				"min_tls_version":   "VersionTLS12",
+				"cipher_suites":     []any{"TLS_ECDHE_ECDSA_WITH_AES_128_GCM_SHA256"},
+				"curve_preferences": []any{"X25519MLKEM768", "X25519"},
+			}))
+		},
+			Entry("server", "spire-server", "server.conf", "server"),
+			Entry("agent", "spire-agent", "agent.conf", "agent"),
+		)
+		DescribeTable("renders only the settings given", func(subchart, file, section string) {
+			tls, ok := tlsConfig(subchart+`:
+  tlsConfig:
+    minTLSVersion: VersionTLS13
+`, subchart, file, section)
+			Expect(ok).Should(BeTrue())
+			Expect(tls).Should(Equal(map[string]any{"min_tls_version": "VersionTLS13"}))
+		},
+			Entry("server", "spire-server", "server.conf", "server"),
+			Entry("agent", "spire-agent", "agent.conf", "agent"),
+		)
+	})
 	Describe("telemetry.prometheus.tls", func() {
 		DescribeTable("renders the Prometheus TLS block", func(component, confKey, tlsValues string, expected any) {
 			values := fmt.Sprintf("%s:\n  telemetry:\n    prometheus:\n      enabled: true\n%s", component, tlsValues)
