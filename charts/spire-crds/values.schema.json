@@ -1,0 +1,368 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "additionalProperties": false,
+  "definitions": {
+    "global": {
+      "additionalProperties": false,
+      "properties": {
+        "deleteHooks": {
+          "additionalProperties": false,
+          "properties": {
+            "enabled": {
+              "type": "boolean"
+            },
+            "resources": {
+              "$ref": "#/definitions/k8sResourceRequirements"
+            }
+          },
+          "type": "object"
+        },
+        "imagePullSecrets": {
+          "$ref": "#/definitions/k8sLocalObjectReferenceList"
+        },
+        "installAndUpgradeHooks": {
+          "additionalProperties": false,
+          "properties": {
+            "enabled": {
+              "type": "boolean"
+            },
+            "resources": {
+              "$ref": "#/definitions/k8sResourceRequirements"
+            }
+          },
+          "type": "object"
+        },
+        "k8s": {
+          "additionalProperties": false,
+          "properties": {
+            "clusterDomain": {
+              "type": "string"
+            }
+          },
+          "type": "object"
+        },
+        "openshift": {
+          "type": "boolean"
+        },
+        "spiffe": {
+          "additionalProperties": false,
+          "properties": {
+            "ingressControllerType": {
+              "enum": [
+                "ingress-nginx",
+                "openshift",
+                "other",
+                ""
+              ],
+              "type": "string"
+            }
+          },
+          "type": "object"
+        },
+        "spire": {
+          "additionalProperties": false,
+          "properties": {
+            "bundleConfigMap": {
+              "type": "string"
+            },
+            "caSubject": {
+              "additionalProperties": false,
+              "properties": {
+                "commonName": {
+                  "type": "string"
+                },
+                "country": {
+                  "type": "string"
+                },
+                "organization": {
+                  "type": "string"
+                }
+              },
+              "type": "object"
+            },
+            "clusterName": {
+              "type": "string"
+            },
+            "gatewayAPI": {
+              "additionalProperties": false,
+              "properties": {
+                "gateway": {
+                  "additionalProperties": false,
+                  "properties": {
+                    "name": {
+                      "type": "string"
+                    },
+                    "namespace": {
+                      "type": "string"
+                    },
+                    "port": {
+                      "maximum": 65535,
+                      "minimum": 1,
+                      "type": "integer"
+                    }
+                  },
+                  "type": "object"
+                },
+                "manageListenerSets": {
+                  "type": "boolean"
+                }
+              },
+              "type": "object"
+            },
+            "image": {
+              "additionalProperties": false,
+              "properties": {
+                "registry": {
+                  "type": "string"
+                }
+              },
+              "type": "object"
+            },
+            "ingressControllerType": {
+              "enum": [
+                "ingress-nginx",
+                "openshift",
+                "other",
+                ""
+              ],
+              "type": "string"
+            },
+            "jwtIssuer": {
+              "type": "string"
+            },
+            "namespaces": {
+              "additionalProperties": false,
+              "properties": {
+                "create": {
+                  "type": "boolean"
+                },
+                "server": {
+                  "additionalProperties": false,
+                  "properties": {
+                    "annotations": {
+                      "$ref": "#/definitions/stringMap"
+                    },
+                    "create": {
+                      "type": "boolean"
+                    },
+                    "labels": {
+                      "$ref": "#/definitions/stringMap"
+                    },
+                    "name": {
+                      "type": "string"
+                    }
+                  },
+                  "type": "object"
+                },
+                "system": {
+                  "additionalProperties": false,
+                  "properties": {
+                    "annotations": {
+                      "$ref": "#/definitions/stringMap"
+                    },
+                    "create": {
+                      "type": "boolean"
+                    },
+                    "labels": {
+                      "$ref": "#/definitions/stringMap"
+                    },
+                    "name": {
+                      "type": "string"
+                    }
+                  },
+                  "type": "object"
+                }
+              },
+              "type": "object"
+            },
+            "persistence": {
+              "additionalProperties": false,
+              "properties": {
+                "storageClass": {
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                }
+              },
+              "type": "object"
+            },
+            "recommendations": {
+              "additionalProperties": false,
+              "properties": {
+                "enabled": {
+                  "type": "boolean"
+                },
+                "namespaceLayout": {
+                  "type": "boolean"
+                },
+                "namespacePSS": {
+                  "type": "boolean"
+                },
+                "priorityClassName": {
+                  "type": "boolean"
+                },
+                "prometheus": {
+                  "type": "boolean"
+                },
+                "securityContexts": {
+                  "type": "boolean"
+                },
+                "strictMode": {
+                  "type": "boolean"
+                }
+              },
+              "type": "object"
+            },
+            "strictMode": {
+              "type": "boolean"
+            },
+            "tools": {
+              "additionalProperties": false,
+              "properties": {
+                "kubectl": {
+                  "additionalProperties": false,
+                  "properties": {
+                    "tag": {
+                      "type": [
+                        "string",
+                        "number"
+                      ]
+                    }
+                  },
+                  "type": "object"
+                }
+              },
+              "type": "object"
+            },
+            "trustDomain": {
+              "type": "string"
+            },
+            "upstreamDynamicRegistrationAddress": {
+              "type": "string"
+            },
+            "upstreamServerAddress": {
+              "type": "string"
+            },
+            "upstreamSpireAddress": {
+              "type": "string"
+            }
+          },
+          "type": "object"
+        },
+        "telemetry": {
+          "additionalProperties": false,
+          "properties": {
+            "prometheus": {
+              "additionalProperties": false,
+              "properties": {
+                "enabled": {
+                  "type": "boolean"
+                },
+                "podMonitor": {
+                  "$ref": "#/definitions/podMonitor"
+                }
+              },
+              "type": "object"
+            }
+          },
+          "type": "object"
+        }
+      },
+      "type": "object"
+    },
+    "k8sLocalObjectReferenceList": {
+      "items": {
+        "additionalProperties": false,
+        "properties": {
+          "name": {
+            "minLength": 1,
+            "type": "string"
+          }
+        },
+        "required": [
+          "name"
+        ],
+        "type": "object"
+      },
+      "type": "array"
+    },
+    "k8sResourceRequirements": {
+      "additionalProperties": false,
+      "properties": {
+        "claims": {
+          "items": {
+            "additionalProperties": false,
+            "properties": {
+              "name": {
+                "minLength": 1,
+                "type": "string"
+              },
+              "request": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "name"
+            ],
+            "type": "object"
+          },
+          "type": "array"
+        },
+        "limits": {
+          "additionalProperties": {
+            "type": [
+              "string",
+              "number"
+            ]
+          },
+          "type": "object"
+        },
+        "requests": {
+          "additionalProperties": {
+            "type": [
+              "string",
+              "number"
+            ]
+          },
+          "type": "object"
+        }
+      },
+      "type": "object"
+    },
+    "podMonitor": {
+      "additionalProperties": false,
+      "properties": {
+        "enabled": {
+          "type": "boolean"
+        },
+        "labels": {
+          "$ref": "#/definitions/stringMap"
+        },
+        "namespace": {
+          "type": "string"
+        }
+      },
+      "type": "object"
+    },
+    "stringMap": {
+      "additionalProperties": {
+        "type": [
+          "string",
+          "number",
+          "boolean"
+        ]
+      },
+      "type": "object"
+    }
+  },
+  "properties": {
+    "annotations": {
+      "$ref": "#/definitions/stringMap"
+    },
+    "global": {
+      "$ref": "#/definitions/global"
+    }
+  },
+  "type": "object"
+}

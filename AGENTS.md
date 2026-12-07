@@ -21,11 +21,13 @@ This file is a lightweight working guide for Codex and human contributors in thi
   - Runs chart tests and example tests against a dedicated Kubernetes cluster
 - `./helm-docs.sh`
   - Regenerates chart README files after `Chart.yaml` or `values.yaml` changes
+- `make sync-schemas`
+  - Synchronizes umbrella chart `values.schema.json` definitions after subchart schema changes
 
 ## Working Agreements
 
 - Do not bump chart versions as part of normal contributions; maintainers handle release versioning
-- If you change `Chart.yaml` or `values.yaml`, regenerate docs with `./helm-docs.sh`
+- If you change `Chart.yaml` or `values.yaml`, regenerate docs with `./helm-docs.sh` and update the corresponding `values.schema.json` (then run `make sync-schemas` if a subchart schema changed)
 - Prefer focused changes to a single chart or feature area per branch
 - Preserve existing Helm templating patterns and values structure unless the task requires a broader refactor
 - When possible, validate template changes with `cd tests/unit && ginkgo` before broader cluster tests

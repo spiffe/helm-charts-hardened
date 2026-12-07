@@ -1,50 +1,2951 @@
 {
-  "$schema": "http://json-schema.org/schema#",
-  "type": "object",
-  "properties": {
-    "server": {
-      "type": "object",
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "additionalProperties": false,
+  "definitions": {
+    "brokerDefinition": {
+      "additionalProperties": false,
       "properties": {
-        "port": {
-          "type": "integer",
-          "minimum": 1
+        "allowedReferenceTypes": {
+          "items": {
+            "additionalProperties": false,
+            "properties": {
+              "allowOverTCP": {
+                "type": "boolean"
+              },
+              "typeURL": {
+                "minLength": 1,
+                "type": "string"
+              }
+            },
+            "required": [
+              "typeURL"
+            ],
+            "type": "object"
+          },
+          "type": "array"
+        },
+        "enabled": {
+          "type": "boolean"
+        },
+        "idTemplate": {
+          "type": "string"
+        }
+      },
+      "type": "object"
+    },
+    "configMapAnnotations": {
+      "additionalProperties": false,
+      "properties": {
+        "annotations": {
+          "$ref": "#/definitions/stringMap"
+        }
+      },
+      "type": "object"
+    },
+    "customPluginEntry": {
+      "additionalProperties": false,
+      "properties": {
+        "image": {
+          "$ref": "#/definitions/image"
+        },
+        "plugin_checksum": {
+          "minLength": 1,
+          "type": "string"
+        },
+        "plugin_cmd": {
+          "minLength": 1,
+          "type": "string"
+        },
+        "plugin_data": {
+          "type": [
+            "object",
+            "array"
+          ]
+        }
+      },
+      "required": [
+        "plugin_cmd",
+        "plugin_checksum"
+      ],
+      "type": "object"
+    },
+    "daemonSetUpdateStrategy": {
+      "additionalProperties": false,
+      "properties": {
+        "rollingUpdate": {
+          "additionalProperties": false,
+          "properties": {
+            "maxSurge": {
+              "type": [
+                "integer",
+                "string"
+              ]
+            },
+            "maxUnavailable": {
+              "type": [
+                "integer",
+                "string"
+              ]
+            }
+          },
+          "type": "object"
+        },
+        "type": {
+          "enum": [
+            "RollingUpdate",
+            "OnDelete"
+          ],
+          "type": "string"
+        }
+      },
+      "type": "object"
+    },
+    "enabledFlag": {
+      "additionalProperties": false,
+      "properties": {
+        "enabled": {
+          "type": "boolean"
+        }
+      },
+      "type": "object"
+    },
+    "global": {
+      "additionalProperties": false,
+      "properties": {
+        "deleteHooks": {
+          "additionalProperties": false,
+          "properties": {
+            "enabled": {
+              "type": "boolean"
+            },
+            "resources": {
+              "$ref": "#/definitions/k8sResourceRequirements"
+            }
+          },
+          "type": "object"
+        },
+        "imagePullSecrets": {
+          "$ref": "#/definitions/k8sLocalObjectReferenceList"
+        },
+        "installAndUpgradeHooks": {
+          "additionalProperties": false,
+          "properties": {
+            "enabled": {
+              "type": "boolean"
+            },
+            "resources": {
+              "$ref": "#/definitions/k8sResourceRequirements"
+            }
+          },
+          "type": "object"
+        },
+        "k8s": {
+          "additionalProperties": false,
+          "properties": {
+            "clusterDomain": {
+              "type": "string"
+            }
+          },
+          "type": "object"
+        },
+        "openshift": {
+          "type": "boolean"
+        },
+        "spiffe": {
+          "additionalProperties": false,
+          "properties": {
+            "ingressControllerType": {
+              "enum": [
+                "ingress-nginx",
+                "openshift",
+                "other",
+                ""
+              ],
+              "type": "string"
+            }
+          },
+          "type": "object"
+        },
+        "spire": {
+          "additionalProperties": false,
+          "properties": {
+            "bundleConfigMap": {
+              "type": "string"
+            },
+            "caSubject": {
+              "additionalProperties": false,
+              "properties": {
+                "commonName": {
+                  "type": "string"
+                },
+                "country": {
+                  "type": "string"
+                },
+                "organization": {
+                  "type": "string"
+                }
+              },
+              "type": "object"
+            },
+            "clusterName": {
+              "type": "string"
+            },
+            "gatewayAPI": {
+              "additionalProperties": false,
+              "properties": {
+                "gateway": {
+                  "additionalProperties": false,
+                  "properties": {
+                    "name": {
+                      "type": "string"
+                    },
+                    "namespace": {
+                      "type": "string"
+                    },
+                    "port": {
+                      "maximum": 65535,
+                      "minimum": 1,
+                      "type": "integer"
+                    }
+                  },
+                  "type": "object"
+                },
+                "manageListenerSets": {
+                  "type": "boolean"
+                }
+              },
+              "type": "object"
+            },
+            "image": {
+              "additionalProperties": false,
+              "properties": {
+                "registry": {
+                  "type": "string"
+                }
+              },
+              "type": "object"
+            },
+            "ingressControllerType": {
+              "enum": [
+                "ingress-nginx",
+                "openshift",
+                "other",
+                ""
+              ],
+              "type": "string"
+            },
+            "jwtIssuer": {
+              "type": "string"
+            },
+            "namespaces": {
+              "additionalProperties": false,
+              "properties": {
+                "create": {
+                  "type": "boolean"
+                },
+                "server": {
+                  "additionalProperties": false,
+                  "properties": {
+                    "annotations": {
+                      "$ref": "#/definitions/stringMap"
+                    },
+                    "create": {
+                      "type": "boolean"
+                    },
+                    "labels": {
+                      "$ref": "#/definitions/stringMap"
+                    },
+                    "name": {
+                      "type": "string"
+                    }
+                  },
+                  "type": "object"
+                },
+                "system": {
+                  "additionalProperties": false,
+                  "properties": {
+                    "annotations": {
+                      "$ref": "#/definitions/stringMap"
+                    },
+                    "create": {
+                      "type": "boolean"
+                    },
+                    "labels": {
+                      "$ref": "#/definitions/stringMap"
+                    },
+                    "name": {
+                      "type": "string"
+                    }
+                  },
+                  "type": "object"
+                }
+              },
+              "type": "object"
+            },
+            "persistence": {
+              "additionalProperties": false,
+              "properties": {
+                "storageClass": {
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                }
+              },
+              "type": "object"
+            },
+            "recommendations": {
+              "additionalProperties": false,
+              "properties": {
+                "enabled": {
+                  "type": "boolean"
+                },
+                "namespaceLayout": {
+                  "type": "boolean"
+                },
+                "namespacePSS": {
+                  "type": "boolean"
+                },
+                "priorityClassName": {
+                  "type": "boolean"
+                },
+                "prometheus": {
+                  "type": "boolean"
+                },
+                "securityContexts": {
+                  "type": "boolean"
+                },
+                "strictMode": {
+                  "type": "boolean"
+                }
+              },
+              "type": "object"
+            },
+            "strictMode": {
+              "type": "boolean"
+            },
+            "tools": {
+              "additionalProperties": false,
+              "properties": {
+                "kubectl": {
+                  "additionalProperties": false,
+                  "properties": {
+                    "tag": {
+                      "type": [
+                        "string",
+                        "number"
+                      ]
+                    }
+                  },
+                  "type": "object"
+                }
+              },
+              "type": "object"
+            },
+            "trustDomain": {
+              "type": "string"
+            },
+            "upstreamDynamicRegistrationAddress": {
+              "type": "string"
+            },
+            "upstreamServerAddress": {
+              "type": "string"
+            },
+            "upstreamSpireAddress": {
+              "type": "string"
+            }
+          },
+          "type": "object"
+        },
+        "telemetry": {
+          "additionalProperties": false,
+          "properties": {
+            "prometheus": {
+              "additionalProperties": false,
+              "properties": {
+                "enabled": {
+                  "type": "boolean"
+                },
+                "podMonitor": {
+                  "$ref": "#/definitions/podMonitor"
+                }
+              },
+              "type": "object"
+            }
+          },
+          "type": "object"
+        }
+      },
+      "type": "object"
+    },
+    "image": {
+      "additionalProperties": false,
+      "properties": {
+        "pullPolicy": {
+          "enum": [
+            "IfNotPresent",
+            "Always",
+            "Never",
+            ""
+          ],
+          "type": "string"
+        },
+        "registry": {
+          "type": "string"
+        },
+        "repository": {
+          "type": "string"
+        },
+        "tag": {
+          "type": [
+            "string",
+            "number"
+          ]
+        }
+      },
+      "type": "object"
+    },
+    "imageWrapper": {
+      "additionalProperties": false,
+      "properties": {
+        "image": {
+          "$ref": "#/definitions/image"
+        }
+      },
+      "type": "object"
+    },
+    "k8sAffinity": {
+      "additionalProperties": false,
+      "properties": {
+        "nodeAffinity": {
+          "additionalProperties": false,
+          "properties": {
+            "preferredDuringSchedulingIgnoredDuringExecution": {
+              "items": {
+                "additionalProperties": false,
+                "properties": {
+                  "preference": {
+                    "$ref": "#/definitions/k8sNodeSelectorTerm"
+                  },
+                  "weight": {
+                    "maximum": 100,
+                    "minimum": 1,
+                    "type": "integer"
+                  }
+                },
+                "required": [
+                  "weight",
+                  "preference"
+                ],
+                "type": "object"
+              },
+              "type": "array"
+            },
+            "requiredDuringSchedulingIgnoredDuringExecution": {
+              "additionalProperties": false,
+              "properties": {
+                "nodeSelectorTerms": {
+                  "items": {
+                    "$ref": "#/definitions/k8sNodeSelectorTerm"
+                  },
+                  "type": "array"
+                }
+              },
+              "required": [
+                "nodeSelectorTerms"
+              ],
+              "type": "object"
+            }
+          },
+          "type": "object"
+        },
+        "podAffinity": {
+          "$ref": "#/definitions/k8sPodAffinity"
+        },
+        "podAntiAffinity": {
+          "$ref": "#/definitions/k8sPodAffinity"
+        }
+      },
+      "type": "object"
+    },
+    "k8sContainers": {
+      "items": {
+        "additionalProperties": false,
+        "properties": {
+          "args": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "command": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "env": {
+            "$ref": "#/definitions/k8sEnvVars"
+          },
+          "envFrom": {
+            "items": {
+              "type": "object"
+            },
+            "type": "array"
+          },
+          "image": {
+            "type": "string"
+          },
+          "imagePullPolicy": {
+            "enum": [
+              "IfNotPresent",
+              "Always",
+              "Never",
+              ""
+            ],
+            "type": "string"
+          },
+          "lifecycle": {
+            "type": "object"
+          },
+          "livenessProbe": {
+            "type": "object"
+          },
+          "name": {
+            "minLength": 1,
+            "type": "string"
+          },
+          "ports": {
+            "items": {
+              "additionalProperties": false,
+              "properties": {
+                "containerPort": {
+                  "maximum": 65535,
+                  "minimum": 1,
+                  "type": "integer"
+                },
+                "hostIP": {
+                  "type": "string"
+                },
+                "hostPort": {
+                  "maximum": 65535,
+                  "minimum": 1,
+                  "type": "integer"
+                },
+                "name": {
+                  "type": "string"
+                },
+                "protocol": {
+                  "enum": [
+                    "TCP",
+                    "UDP",
+                    "SCTP"
+                  ],
+                  "type": "string"
+                }
+              },
+              "required": [
+                "containerPort"
+              ],
+              "type": "object"
+            },
+            "type": "array"
+          },
+          "readinessProbe": {
+            "type": "object"
+          },
+          "resizePolicy": {
+            "items": {
+              "type": "object"
+            },
+            "type": "array"
+          },
+          "resources": {
+            "$ref": "#/definitions/k8sResourceRequirements"
+          },
+          "restartPolicy": {
+            "enum": [
+              "Always"
+            ],
+            "type": "string"
+          },
+          "securityContext": {
+            "$ref": "#/definitions/k8sSecurityContext"
+          },
+          "startupProbe": {
+            "type": "object"
+          },
+          "stdin": {
+            "type": "boolean"
+          },
+          "stdinOnce": {
+            "type": "boolean"
+          },
+          "terminationMessagePath": {
+            "type": "string"
+          },
+          "terminationMessagePolicy": {
+            "enum": [
+              "File",
+              "FallbackToLogsOnError"
+            ],
+            "type": "string"
+          },
+          "tty": {
+            "type": "boolean"
+          },
+          "volumeDevices": {
+            "items": {
+              "type": "object"
+            },
+            "type": "array"
+          },
+          "volumeMounts": {
+            "$ref": "#/definitions/k8sVolumeMounts"
+          },
+          "workingDir": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "name"
+        ],
+        "type": "object"
+      },
+      "type": "array"
+    },
+    "k8sEnvVars": {
+      "items": {
+        "additionalProperties": false,
+        "properties": {
+          "name": {
+            "minLength": 1,
+            "type": "string"
+          },
+          "value": {
+            "type": "string"
+          },
+          "valueFrom": {
+            "additionalProperties": false,
+            "properties": {
+              "configMapKeyRef": {
+                "additionalProperties": false,
+                "properties": {
+                  "key": {
+                    "minLength": 1,
+                    "type": "string"
+                  },
+                  "name": {
+                    "type": "string"
+                  },
+                  "optional": {
+                    "type": "boolean"
+                  }
+                },
+                "required": [
+                  "key"
+                ],
+                "type": "object"
+              },
+              "fieldRef": {
+                "additionalProperties": false,
+                "properties": {
+                  "apiVersion": {
+                    "type": "string"
+                  },
+                  "fieldPath": {
+                    "minLength": 1,
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "fieldPath"
+                ],
+                "type": "object"
+              },
+              "resourceFieldRef": {
+                "additionalProperties": false,
+                "properties": {
+                  "containerName": {
+                    "type": "string"
+                  },
+                  "divisor": {
+                    "type": [
+                      "string",
+                      "number"
+                    ]
+                  },
+                  "resource": {
+                    "minLength": 1,
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "resource"
+                ],
+                "type": "object"
+              },
+              "secretKeyRef": {
+                "additionalProperties": false,
+                "properties": {
+                  "key": {
+                    "minLength": 1,
+                    "type": "string"
+                  },
+                  "name": {
+                    "type": "string"
+                  },
+                  "optional": {
+                    "type": "boolean"
+                  }
+                },
+                "required": [
+                  "key"
+                ],
+                "type": "object"
+              }
+            },
+            "type": "object"
+          }
+        },
+        "required": [
+          "name"
+        ],
+        "type": "object"
+      },
+      "type": "array"
+    },
+    "k8sHostAliases": {
+      "items": {
+        "additionalProperties": false,
+        "properties": {
+          "hostnames": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "ip": {
+            "minLength": 1,
+            "type": "string"
+          }
+        },
+        "required": [
+          "ip",
+          "hostnames"
+        ],
+        "type": "object"
+      },
+      "type": "array"
+    },
+    "k8sLabelSelector": {
+      "additionalProperties": false,
+      "properties": {
+        "matchExpressions": {
+          "items": {
+            "additionalProperties": false,
+            "properties": {
+              "key": {
+                "minLength": 1,
+                "type": "string"
+              },
+              "operator": {
+                "enum": [
+                  "In",
+                  "NotIn",
+                  "Exists",
+                  "DoesNotExist"
+                ],
+                "type": "string"
+              },
+              "values": {
+                "items": {
+                  "type": "string"
+                },
+                "type": "array"
+              }
+            },
+            "required": [
+              "key",
+              "operator"
+            ],
+            "type": "object"
+          },
+          "type": "array"
+        },
+        "matchLabels": {
+          "$ref": "#/definitions/stringMap"
+        }
+      },
+      "type": "object"
+    },
+    "k8sLocalObjectReferenceList": {
+      "items": {
+        "additionalProperties": false,
+        "properties": {
+          "name": {
+            "minLength": 1,
+            "type": "string"
+          }
+        },
+        "required": [
+          "name"
+        ],
+        "type": "object"
+      },
+      "type": "array"
+    },
+    "k8sNodeSelectorRequirement": {
+      "additionalProperties": false,
+      "properties": {
+        "key": {
+          "minLength": 1,
+          "type": "string"
+        },
+        "operator": {
+          "enum": [
+            "In",
+            "NotIn",
+            "Exists",
+            "DoesNotExist",
+            "Gt",
+            "Lt"
+          ],
+          "type": "string"
+        },
+        "values": {
+          "items": {
+            "type": "string"
+          },
+          "type": "array"
+        }
+      },
+      "required": [
+        "key",
+        "operator"
+      ],
+      "type": "object"
+    },
+    "k8sNodeSelectorTerm": {
+      "additionalProperties": false,
+      "properties": {
+        "matchExpressions": {
+          "items": {
+            "$ref": "#/definitions/k8sNodeSelectorRequirement"
+          },
+          "type": "array"
+        },
+        "matchFields": {
+          "items": {
+            "$ref": "#/definitions/k8sNodeSelectorRequirement"
+          },
+          "type": "array"
+        }
+      },
+      "type": "object"
+    },
+    "k8sPodAffinity": {
+      "additionalProperties": false,
+      "properties": {
+        "preferredDuringSchedulingIgnoredDuringExecution": {
+          "items": {
+            "$ref": "#/definitions/k8sWeightedPodAffinityTerm"
+          },
+          "type": "array"
+        },
+        "requiredDuringSchedulingIgnoredDuringExecution": {
+          "items": {
+            "$ref": "#/definitions/k8sPodAffinityTerm"
+          },
+          "type": "array"
+        }
+      },
+      "type": "object"
+    },
+    "k8sPodAffinityTerm": {
+      "additionalProperties": false,
+      "properties": {
+        "labelSelector": {
+          "$ref": "#/definitions/k8sLabelSelector"
+        },
+        "matchLabelKeys": {
+          "items": {
+            "type": "string"
+          },
+          "type": "array"
+        },
+        "mismatchLabelKeys": {
+          "items": {
+            "type": "string"
+          },
+          "type": "array"
+        },
+        "namespaceSelector": {
+          "$ref": "#/definitions/k8sLabelSelector"
+        },
+        "namespaces": {
+          "items": {
+            "type": "string"
+          },
+          "type": "array"
+        },
+        "topologyKey": {
+          "minLength": 1,
+          "type": "string"
+        }
+      },
+      "required": [
+        "topologyKey"
+      ],
+      "type": "object"
+    },
+    "k8sPodSecurityContext": {
+      "additionalProperties": false,
+      "properties": {
+        "appArmorProfile": {
+          "additionalProperties": false,
+          "properties": {
+            "localhostProfile": {
+              "type": "string"
+            },
+            "type": {
+              "enum": [
+                "RuntimeDefault",
+                "Localhost",
+                "Unconfined"
+              ],
+              "type": "string"
+            }
+          },
+          "required": [
+            "type"
+          ],
+          "type": "object"
+        },
+        "fsGroup": {
+          "minimum": 0,
+          "type": "integer"
+        },
+        "fsGroupChangePolicy": {
+          "enum": [
+            "OnRootMismatch",
+            "Always"
+          ],
+          "type": "string"
+        },
+        "runAsGroup": {
+          "minimum": 0,
+          "type": "integer"
+        },
+        "runAsNonRoot": {
+          "type": "boolean"
+        },
+        "runAsUser": {
+          "minimum": 0,
+          "type": "integer"
+        },
+        "seLinuxChangePolicy": {
+          "enum": [
+            "MountOption",
+            "Recursive"
+          ],
+          "type": "string"
+        },
+        "seLinuxOptions": {
+          "additionalProperties": false,
+          "properties": {
+            "level": {
+              "type": "string"
+            },
+            "role": {
+              "type": "string"
+            },
+            "type": {
+              "type": "string"
+            },
+            "user": {
+              "type": "string"
+            }
+          },
+          "type": "object"
+        },
+        "seccompProfile": {
+          "additionalProperties": false,
+          "properties": {
+            "localhostProfile": {
+              "type": "string"
+            },
+            "type": {
+              "enum": [
+                "RuntimeDefault",
+                "Localhost",
+                "Unconfined"
+              ],
+              "type": "string"
+            }
+          },
+          "required": [
+            "type"
+          ],
+          "type": "object"
+        },
+        "supplementalGroups": {
+          "items": {
+            "minimum": 0,
+            "type": "integer"
+          },
+          "type": "array"
+        },
+        "supplementalGroupsPolicy": {
+          "enum": [
+            "Merge",
+            "Strict"
+          ],
+          "type": "string"
+        },
+        "sysctls": {
+          "items": {
+            "additionalProperties": false,
+            "properties": {
+              "name": {
+                "minLength": 1,
+                "type": "string"
+              },
+              "value": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "name",
+              "value"
+            ],
+            "type": "object"
+          },
+          "type": "array"
+        },
+        "windowsOptions": {
+          "additionalProperties": false,
+          "properties": {
+            "gmsaCredentialSpec": {
+              "type": "string"
+            },
+            "gmsaCredentialSpecName": {
+              "type": "string"
+            },
+            "hostProcess": {
+              "type": "boolean"
+            },
+            "runAsUserName": {
+              "type": "string"
+            }
+          },
+          "type": "object"
+        }
+      },
+      "type": "object"
+    },
+    "k8sResourceRequirements": {
+      "additionalProperties": false,
+      "properties": {
+        "claims": {
+          "items": {
+            "additionalProperties": false,
+            "properties": {
+              "name": {
+                "minLength": 1,
+                "type": "string"
+              },
+              "request": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "name"
+            ],
+            "type": "object"
+          },
+          "type": "array"
+        },
+        "limits": {
+          "additionalProperties": {
+            "type": [
+              "string",
+              "number"
+            ]
+          },
+          "type": "object"
+        },
+        "requests": {
+          "additionalProperties": {
+            "type": [
+              "string",
+              "number"
+            ]
+          },
+          "type": "object"
+        }
+      },
+      "type": "object"
+    },
+    "k8sSecurityContext": {
+      "additionalProperties": false,
+      "properties": {
+        "allowPrivilegeEscalation": {
+          "type": "boolean"
+        },
+        "appArmorProfile": {
+          "additionalProperties": false,
+          "properties": {
+            "localhostProfile": {
+              "type": "string"
+            },
+            "type": {
+              "enum": [
+                "RuntimeDefault",
+                "Localhost",
+                "Unconfined"
+              ],
+              "type": "string"
+            }
+          },
+          "required": [
+            "type"
+          ],
+          "type": "object"
+        },
+        "capabilities": {
+          "additionalProperties": false,
+          "properties": {
+            "add": {
+              "items": {
+                "type": "string"
+              },
+              "type": "array"
+            },
+            "drop": {
+              "items": {
+                "type": "string"
+              },
+              "type": "array"
+            }
+          },
+          "type": "object"
+        },
+        "privileged": {
+          "type": "boolean"
+        },
+        "procMount": {
+          "enum": [
+            "Default",
+            "Unmasked"
+          ],
+          "type": "string"
+        },
+        "readOnlyRootFilesystem": {
+          "type": "boolean"
+        },
+        "runAsGroup": {
+          "minimum": 0,
+          "type": "integer"
+        },
+        "runAsNonRoot": {
+          "type": "boolean"
+        },
+        "runAsUser": {
+          "minimum": 0,
+          "type": "integer"
+        },
+        "seLinuxOptions": {
+          "additionalProperties": false,
+          "properties": {
+            "level": {
+              "type": "string"
+            },
+            "role": {
+              "type": "string"
+            },
+            "type": {
+              "type": "string"
+            },
+            "user": {
+              "type": "string"
+            }
+          },
+          "type": "object"
+        },
+        "seccompProfile": {
+          "additionalProperties": false,
+          "properties": {
+            "localhostProfile": {
+              "type": "string"
+            },
+            "type": {
+              "enum": [
+                "RuntimeDefault",
+                "Localhost",
+                "Unconfined"
+              ],
+              "type": "string"
+            }
+          },
+          "required": [
+            "type"
+          ],
+          "type": "object"
+        },
+        "windowsOptions": {
+          "additionalProperties": false,
+          "properties": {
+            "gmsaCredentialSpec": {
+              "type": "string"
+            },
+            "gmsaCredentialSpecName": {
+              "type": "string"
+            },
+            "hostProcess": {
+              "type": "boolean"
+            },
+            "runAsUserName": {
+              "type": "string"
+            }
+          },
+          "type": "object"
+        }
+      },
+      "type": "object"
+    },
+    "k8sTolerations": {
+      "items": {
+        "additionalProperties": false,
+        "properties": {
+          "effect": {
+            "enum": [
+              "NoSchedule",
+              "PreferNoSchedule",
+              "NoExecute",
+              ""
+            ],
+            "type": "string"
+          },
+          "key": {
+            "type": "string"
+          },
+          "operator": {
+            "enum": [
+              "Exists",
+              "Equal",
+              ""
+            ],
+            "type": "string"
+          },
+          "tolerationSeconds": {
+            "type": "integer"
+          },
+          "value": {
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
+      "type": "array"
+    },
+    "k8sVolumeMounts": {
+      "items": {
+        "additionalProperties": false,
+        "properties": {
+          "mountPath": {
+            "minLength": 1,
+            "type": "string"
+          },
+          "mountPropagation": {
+            "enum": [
+              "None",
+              "HostToContainer",
+              "Bidirectional"
+            ],
+            "type": "string"
+          },
+          "name": {
+            "minLength": 1,
+            "type": "string"
+          },
+          "readOnly": {
+            "type": "boolean"
+          },
+          "recursiveReadOnly": {
+            "enum": [
+              "Disabled",
+              "IfPossible",
+              "Enabled"
+            ],
+            "type": "string"
+          },
+          "subPath": {
+            "type": "string"
+          },
+          "subPathExpr": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "name",
+          "mountPath"
+        ],
+        "type": "object"
+      },
+      "type": "array"
+    },
+    "k8sVolumes": {
+      "items": {
+        "additionalProperties": false,
+        "properties": {
+          "awsElasticBlockStore": {
+            "type": "object"
+          },
+          "azureDisk": {
+            "type": "object"
+          },
+          "azureFile": {
+            "type": "object"
+          },
+          "configMap": {
+            "type": "object"
+          },
+          "csi": {
+            "type": "object"
+          },
+          "downwardAPI": {
+            "type": "object"
+          },
+          "emptyDir": {
+            "type": "object"
+          },
+          "ephemeral": {
+            "type": "object"
+          },
+          "fc": {
+            "type": "object"
+          },
+          "gcePersistentDisk": {
+            "type": "object"
+          },
+          "hostPath": {
+            "type": "object"
+          },
+          "iscsi": {
+            "type": "object"
+          },
+          "name": {
+            "minLength": 1,
+            "type": "string"
+          },
+          "nfs": {
+            "type": "object"
+          },
+          "persistentVolumeClaim": {
+            "type": "object"
+          },
+          "projected": {
+            "type": "object"
+          },
+          "secret": {
+            "type": "object"
+          }
+        },
+        "required": [
+          "name"
+        ],
+        "type": "object"
+      },
+      "type": "array"
+    },
+    "k8sWeightedPodAffinityTerm": {
+      "additionalProperties": false,
+      "properties": {
+        "podAffinityTerm": {
+          "$ref": "#/definitions/k8sPodAffinityTerm"
+        },
+        "weight": {
+          "maximum": 100,
+          "minimum": 1,
+          "type": "integer"
+        }
+      },
+      "required": [
+        "weight",
+        "podAffinityTerm"
+      ],
+      "type": "object"
+    },
+    "podMonitor": {
+      "additionalProperties": false,
+      "properties": {
+        "enabled": {
+          "type": "boolean"
+        },
+        "labels": {
+          "$ref": "#/definitions/stringMap"
+        },
+        "namespace": {
+          "type": "string"
+        }
+      },
+      "type": "object"
+    },
+    "probeTimings": {
+      "additionalProperties": false,
+      "properties": {
+        "enabled": {
+          "type": "boolean"
+        },
+        "failureThreshold": {
+          "minimum": 1,
+          "type": "integer"
+        },
+        "initialDelaySeconds": {
+          "minimum": 0,
+          "type": "integer"
+        },
+        "periodSeconds": {
+          "minimum": 1,
+          "type": "integer"
+        },
+        "successThreshold": {
+          "minimum": 1,
+          "type": "integer"
+        },
+        "timeoutSeconds": {
+          "minimum": 1,
+          "type": "integer"
+        }
+      },
+      "type": "object"
+    },
+    "serviceAccount": {
+      "additionalProperties": false,
+      "properties": {
+        "annotations": {
+          "$ref": "#/definitions/stringMap"
+        },
+        "create": {
+          "type": "boolean"
+        },
+        "name": {
+          "type": "string"
+        }
+      },
+      "type": "object"
+    },
+    "spireAgentValues": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "affinity": {
+          "$ref": "#/definitions/k8sAffinity"
+        },
+        "agents": {
+          "additionalProperties": {
+            "$ref": "#/definitions/spireAgentValues"
+          },
+          "type": "object"
+        },
+        "authorizedDelegates": {
+          "items": {
+            "type": "string"
+          },
+          "type": "array"
+        },
+        "availabilityTarget": {
+          "type": "string"
+        },
+        "brokerAPI": {
+          "additionalProperties": false,
+          "properties": {
+            "brokers": {
+              "additionalProperties": {
+                "$ref": "#/definitions/brokerDefinition"
+              },
+              "type": "object"
+            },
+            "tcp": {
+              "additionalProperties": false,
+              "properties": {
+                "bindAddress": {
+                  "type": "string"
+                },
+                "enabled": {
+                  "type": "boolean"
+                }
+              },
+              "type": "object"
+            }
+          },
+          "type": "object"
+        },
+        "bundleConfigMap": {
+          "type": "string"
+        },
+        "clusterName": {
+          "type": "string"
+        },
+        "configMap": {
+          "$ref": "#/definitions/configMapAnnotations"
+        },
+        "customPlugins": {
+          "additionalProperties": false,
+          "properties": {
+            "keyManager": {
+              "additionalProperties": {
+                "$ref": "#/definitions/customPluginEntry"
+              },
+              "type": "object"
+            },
+            "nodeAttestor": {
+              "additionalProperties": {
+                "$ref": "#/definitions/customPluginEntry"
+              },
+              "type": "object"
+            },
+            "svidStore": {
+              "additionalProperties": {
+                "$ref": "#/definitions/customPluginEntry"
+              },
+              "type": "object"
+            },
+            "workloadAttestor": {
+              "additionalProperties": {
+                "$ref": "#/definitions/customPluginEntry"
+              },
+              "type": "object"
+            }
+          },
+          "type": "object"
+        },
+        "dnsPolicy": {
+          "enum": [
+            "",
+            "ClusterFirst",
+            "ClusterFirstWithHostNet",
+            "Default",
+            "None"
+          ],
+          "type": "string"
+        },
+        "dynamicRegistration": {
+          "additionalProperties": false,
+          "properties": {
+            "address": {
+              "type": "string"
+            },
+            "audience": {
+              "type": "string"
+            },
+            "enabled": {
+              "type": "boolean"
+            },
+            "image": {
+              "$ref": "#/definitions/image"
+            },
+            "nameOverride": {
+              "type": "string"
+            },
+            "securityContext": {
+              "$ref": "#/definitions/k8sSecurityContext"
+            },
+            "serverSPIFFEID": {
+              "type": "string"
+            }
+          },
+          "type": "object"
+        },
+        "enabled": {
+          "type": "boolean"
+        },
+        "experimental": {
+          "additionalProperties": false,
+          "properties": {
+            "enabled": {
+              "type": "boolean"
+            },
+            "featureFlags": {
+              "items": {
+                "type": "string"
+              },
+              "type": "array"
+            },
+            "requirePQKEM": {
+              "type": "boolean"
+            },
+            "syncInterval": {
+              "type": "string"
+            }
+          },
+          "type": "object"
+        },
+        "extraContainers": {
+          "$ref": "#/definitions/k8sContainers"
+        },
+        "extraEnvVars": {
+          "$ref": "#/definitions/k8sEnvVars"
+        },
+        "extraVolumeMounts": {
+          "$ref": "#/definitions/k8sVolumeMounts"
+        },
+        "extraVolumes": {
+          "$ref": "#/definitions/k8sVolumes"
+        },
+        "fsGroupFix": {
+          "$ref": "#/definitions/imageWrapper"
+        },
+        "fullnameOverride": {
+          "type": "string"
+        },
+        "global": {
+          "$ref": "#/definitions/global"
+        },
+        "healthChecks": {
+          "additionalProperties": false,
+          "properties": {
+            "port": {
+              "maximum": 65535,
+              "minimum": 1,
+              "type": "integer"
+            }
+          },
+          "type": "object"
+        },
+        "hostAliases": {
+          "$ref": "#/definitions/k8sHostAliases"
+        },
+        "hostCert": {
+          "$ref": "#/definitions/imageWrapper"
+        },
+        "hostNetwork": {
+          "enum": [
+            true,
+            false,
+            "true",
+            "false",
+            "auto",
+            ""
+          ],
+          "type": [
+            "boolean",
+            "string"
+          ]
+        },
+        "image": {
+          "$ref": "#/definitions/image"
+        },
+        "imagePullSecrets": {
+          "$ref": "#/definitions/k8sLocalObjectReferenceList"
+        },
+        "initContainers": {
+          "$ref": "#/definitions/k8sContainers"
+        },
+        "keyManager": {
+          "additionalProperties": false,
+          "properties": {
+            "disk": {
+              "additionalProperties": false,
+              "properties": {
+                "enabled": {
+                  "type": "boolean"
+                },
+                "mode": {
+                  "enum": [
+                    "hostPath",
+                    "emptyDir"
+                  ],
+                  "type": "string"
+                }
+              },
+              "type": "object"
+            },
+            "memory": {
+              "$ref": "#/definitions/enabledFlag"
+            }
+          },
+          "type": "object"
+        },
+        "kubeletAddress": {
+          "additionalProperties": false,
+          "properties": {
+            "mode": {
+              "enum": [
+                "auto",
+                "localhost",
+                "hostname",
+                "hostip",
+                "custom",
+                ""
+              ],
+              "type": "string"
+            }
+          },
+          "type": "object"
+        },
+        "kubeletConnectByHostname": {
+          "enum": [
+            true,
+            false,
+            "true",
+            "false",
+            ""
+          ],
+          "type": [
+            "boolean",
+            "string"
+          ]
+        },
+        "livenessProbe": {
+          "$ref": "#/definitions/probeTimings"
+        },
+        "logFormat": {
+          "enum": [
+            "text",
+            "json"
+          ],
+          "type": "string"
+        },
+        "logLevel": {
+          "enum": [
+            "debug",
+            "info",
+            "warn",
+            "error",
+            "DEBUG",
+            "INFO",
+            "WARN",
+            "ERROR"
+          ],
+          "type": "string"
+        },
+        "nameOverride": {
+          "type": "string"
+        },
+        "namespaceOverride": {
+          "type": "string"
+        },
+        "nodeAttestor": {
+          "additionalProperties": false,
+          "properties": {
+            "awsIID": {
+              "$ref": "#/definitions/enabledFlag"
+            },
+            "gcpIIT": {
+              "$ref": "#/definitions/enabledFlag"
+            },
+            "httpChallenge": {
+              "additionalProperties": false,
+              "properties": {
+                "advertisedPort": {
+                  "maximum": 65535,
+                  "minimum": 0,
+                  "type": "integer"
+                },
+                "agentname": {
+                  "type": "string"
+                },
+                "enabled": {
+                  "type": "boolean"
+                },
+                "port": {
+                  "maximum": 65535,
+                  "minimum": 0,
+                  "type": "integer"
+                }
+              },
+              "type": "object"
+            },
+            "k8sPSAT": {
+              "$ref": "#/definitions/enabledFlag"
+            },
+            "tpmDirect": {
+              "additionalProperties": false,
+              "properties": {
+                "enabled": {
+                  "type": "boolean"
+                },
+                "plugin": {
+                  "additionalProperties": false,
+                  "properties": {
+                    "checksum": {
+                      "type": "string"
+                    },
+                    "image": {
+                      "$ref": "#/definitions/image"
+                    },
+                    "path": {
+                      "type": "string"
+                    }
+                  },
+                  "type": "object"
+                },
+                "pubHash": {
+                  "additionalProperties": false,
+                  "properties": {
+                    "enabled": {
+                      "type": "boolean"
+                    },
+                    "image": {
+                      "$ref": "#/definitions/image"
+                    }
+                  },
+                  "type": "object"
+                }
+              },
+              "type": "object"
+            },
+            "x509POP": {
+              "additionalProperties": false,
+              "properties": {
+                "enabled": {
+                  "type": "boolean"
+                },
+                "mode": {
+                  "enum": [
+                    "spiffe"
+                  ],
+                  "type": "string"
+                },
+                "spiffeEndpointSocket": {
+                  "type": "string"
+                }
+              },
+              "type": "object"
+            }
+          },
+          "type": "object"
+        },
+        "nodeSelector": {
+          "$ref": "#/definitions/stringMap"
+        },
+        "persistence": {
+          "additionalProperties": false,
+          "properties": {
+            "hostPath": {
+              "type": "string"
+            },
+            "type": {
+              "enum": [
+                "emptyDir",
+                "hostPath"
+              ],
+              "type": "string"
+            }
+          },
+          "type": "object"
+        },
+        "podAnnotations": {
+          "$ref": "#/definitions/stringMap"
+        },
+        "podLabels": {
+          "$ref": "#/definitions/stringMap"
+        },
+        "podSecurityContext": {
+          "$ref": "#/definitions/k8sPodSecurityContext"
+        },
+        "priorityClassName": {
+          "type": "string"
+        },
+        "readinessProbe": {
+          "$ref": "#/definitions/probeTimings"
+        },
+        "rebootstrapDelay": {
+          "type": "string"
+        },
+        "rebootstrapMode": {
+          "enum": [
+            "never",
+            "auto",
+            "always"
+          ],
+          "type": "string"
+        },
+        "resources": {
+          "$ref": "#/definitions/k8sResourceRequirements"
+        },
+        "sds": {
+          "additionalProperties": false,
+          "properties": {
+            "defaultAllBundlesName": {
+              "type": "string"
+            },
+            "defaultBundleName": {
+              "type": "string"
+            },
+            "defaultSVIDName": {
+              "type": "string"
+            },
+            "disableSPIFFECertValidation": {
+              "type": "boolean"
+            },
+            "enabled": {
+              "type": "boolean"
+            }
+          },
+          "type": "object"
+        },
+        "securityContext": {
+          "$ref": "#/definitions/k8sSecurityContext"
+        },
+        "server": {
+          "additionalProperties": false,
+          "properties": {
+            "address": {
+              "type": "string"
+            },
+            "nameOverride": {
+              "type": "string"
+            },
+            "namespaceOverride": {
+              "type": "string"
+            },
+            "port": {
+              "maximum": 65535,
+              "minimum": 1,
+              "type": "integer"
+            }
+          },
+          "type": "object"
+        },
+        "serviceAccount": {
+          "$ref": "#/definitions/serviceAccount"
+        },
+        "socketAlternate": {
+          "additionalProperties": false,
+          "properties": {
+            "image": {
+              "$ref": "#/definitions/image"
+            },
+            "names": {
+              "items": {
+                "type": "string"
+              },
+              "type": "array"
+            }
+          },
+          "type": "object"
+        },
+        "socketPath": {
+          "minLength": 1,
+          "type": "string"
+        },
+        "sockets": {
+          "additionalProperties": false,
+          "properties": {
+            "admin": {
+              "additionalProperties": false,
+              "properties": {
+                "enabled": {
+                  "type": "boolean"
+                },
+                "mountOnHost": {
+                  "type": "boolean"
+                }
+              },
+              "type": "object"
+            },
+            "broker": {
+              "additionalProperties": false,
+              "properties": {
+                "enabled": {
+                  "type": "boolean"
+                },
+                "mountOnHost": {
+                  "type": "boolean"
+                }
+              },
+              "type": "object"
+            },
+            "hostBasePath": {
+              "type": "string"
+            }
+          },
+          "type": "object"
+        },
+        "telemetry": {
+          "additionalProperties": false,
+          "properties": {
+            "datadog": {
+              "additionalProperties": false,
+              "properties": {
+                "address": {
+                  "type": "string"
+                },
+                "enabled": {
+                  "type": "boolean"
+                },
+                "port": {
+                  "maximum": 65535,
+                  "minimum": 1,
+                  "type": "integer"
+                }
+              },
+              "type": "object"
+            },
+            "prometheus": {
+              "additionalProperties": false,
+              "properties": {
+                "enabled": {
+                  "type": "boolean"
+                },
+                "host": {
+                  "type": "string"
+                },
+                "podMonitor": {
+                  "$ref": "#/definitions/podMonitor"
+                },
+                "port": {
+                  "maximum": 65535,
+                  "minimum": 1,
+                  "type": "integer"
+                }
+              },
+              "type": "object"
+            }
+          },
+          "type": "object"
+        },
+        "tolerations": {
+          "$ref": "#/definitions/k8sTolerations"
+        },
+        "tools": {
+          "additionalProperties": false,
+          "properties": {
+            "busybox": {
+              "$ref": "#/definitions/imageWrapper"
+            },
+            "kubectl": {
+              "$ref": "#/definitions/imageWrapper"
+            }
+          },
+          "type": "object"
+        },
+        "trustBundleFormat": {
+          "enum": [
+            "pem",
+            "spiffe"
+          ],
+          "type": "string"
+        },
+        "trustBundleHostPath": {
+          "type": "string"
+        },
+        "trustBundleURL": {
+          "type": "string"
+        },
+        "trustDomain": {
+          "type": "string"
+        },
+        "unsupportedBuiltInPlugins": {
+          "additionalProperties": false,
+          "properties": {
+            "keyManager": {
+              "additionalProperties": {
+                "type": "object"
+              },
+              "type": "object"
+            },
+            "nodeAttestor": {
+              "additionalProperties": {
+                "type": "object"
+              },
+              "type": "object"
+            },
+            "svidStore": {
+              "additionalProperties": {
+                "type": "object"
+              },
+              "type": "object"
+            },
+            "workloadAttestor": {
+              "additionalProperties": {
+                "type": "object"
+              },
+              "type": "object"
+            }
+          },
+          "type": "object"
+        },
+        "updateStrategy": {
+          "$ref": "#/definitions/daemonSetUpdateStrategy"
+        },
+        "upstream": {
+          "type": "boolean"
+        },
+        "workloadAttestors": {
+          "additionalProperties": false,
+          "properties": {
+            "k8s": {
+              "additionalProperties": false,
+              "properties": {
+                "brokerAPI": {
+                  "additionalProperties": false,
+                  "properties": {
+                    "accessPolicy": {
+                      "enum": [
+                        "auto",
+                        "enforced",
+                        "permissive",
+                        ""
+                      ],
+                      "type": "string"
+                    },
+                    "brokers": {
+                      "additionalProperties": {
+                        "additionalProperties": false,
+                        "properties": {
+                          "enabled": {
+                            "type": "boolean"
+                          },
+                          "idTemplate": {
+                            "type": "string"
+                          },
+                          "impersonation": {
+                            "additionalProperties": false,
+                            "properties": {
+                              "clusterWidePodsOnly": {
+                                "enum": [
+                                  true,
+                                  false,
+                                  "true",
+                                  "false",
+                                  "auto"
+                                ],
+                                "type": [
+                                  "boolean",
+                                  "string"
+                                ]
+                              }
+                            },
+                            "type": "object"
+                          },
+                          "podReferenceScope": {
+                            "enum": [
+                              "agent_node",
+                              "cluster",
+                              ""
+                            ],
+                            "type": "string"
+                          }
+                        },
+                        "type": "object"
+                      },
+                      "type": "object"
+                    }
+                  },
+                  "type": "object"
+                },
+                "disableContainerSelectors": {
+                  "type": "boolean"
+                },
+                "enabled": {
+                  "type": "boolean"
+                },
+                "useNewContainerLocator": {
+                  "type": "boolean"
+                },
+                "verboseContainerLocatorLogs": {
+                  "type": "boolean"
+                },
+                "verification": {
+                  "additionalProperties": false,
+                  "properties": {
+                    "hostCert": {
+                      "additionalProperties": false,
+                      "properties": {
+                        "basePath": {
+                          "type": "string"
+                        },
+                        "fileName": {
+                          "type": "string"
+                        }
+                      },
+                      "type": "object"
+                    },
+                    "type": {
+                      "enum": [
+                        "auto",
+                        "hostCert",
+                        "apiServerCA",
+                        "skip"
+                      ],
+                      "type": "string"
+                    }
+                  },
+                  "type": "object"
+                }
+              },
+              "type": "object"
+            },
+            "unix": {
+              "$ref": "#/definitions/enabledFlag"
+            }
+          },
+          "type": "object"
         }
       }
+    },
+    "stringMap": {
+      "additionalProperties": {
+        "type": [
+          "string",
+          "number",
+          "boolean"
+        ]
+      },
+      "type": "object"
+    }
+  },
+  "properties": {
+    "affinity": {
+      "$ref": "#/definitions/k8sAffinity"
+    },
+    "agents": {
+      "additionalProperties": {
+        "$ref": "#/definitions/spireAgentValues"
+      },
+      "type": "object"
+    },
+    "authorizedDelegates": {
+      "items": {
+        "type": "string"
+      },
+      "type": "array"
+    },
+    "availabilityTarget": {
+      "type": "string"
+    },
+    "brokerAPI": {
+      "additionalProperties": false,
+      "properties": {
+        "brokers": {
+          "additionalProperties": {
+            "$ref": "#/definitions/brokerDefinition"
+          },
+          "type": "object"
+        },
+        "tcp": {
+          "additionalProperties": false,
+          "properties": {
+            "bindAddress": {
+              "type": "string"
+            },
+            "enabled": {
+              "type": "boolean"
+            }
+          },
+          "type": "object"
+        }
+      },
+      "type": "object"
+    },
+    "bundleConfigMap": {
+      "type": "string"
+    },
+    "clusterName": {
+      "type": "string"
+    },
+    "configMap": {
+      "$ref": "#/definitions/configMapAnnotations"
+    },
+    "customPlugins": {
+      "additionalProperties": false,
+      "properties": {
+        "keyManager": {
+          "additionalProperties": {
+            "$ref": "#/definitions/customPluginEntry"
+          },
+          "type": "object"
+        },
+        "nodeAttestor": {
+          "additionalProperties": {
+            "$ref": "#/definitions/customPluginEntry"
+          },
+          "type": "object"
+        },
+        "svidStore": {
+          "additionalProperties": {
+            "$ref": "#/definitions/customPluginEntry"
+          },
+          "type": "object"
+        },
+        "workloadAttestor": {
+          "additionalProperties": {
+            "$ref": "#/definitions/customPluginEntry"
+          },
+          "type": "object"
+        }
+      },
+      "type": "object"
+    },
+    "dnsPolicy": {
+      "enum": [
+        "",
+        "ClusterFirst",
+        "ClusterFirstWithHostNet",
+        "Default",
+        "None"
+      ],
+      "type": "string"
+    },
+    "dynamicRegistration": {
+      "additionalProperties": false,
+      "properties": {
+        "address": {
+          "type": "string"
+        },
+        "audience": {
+          "type": "string"
+        },
+        "enabled": {
+          "type": "boolean"
+        },
+        "image": {
+          "$ref": "#/definitions/image"
+        },
+        "nameOverride": {
+          "type": "string"
+        },
+        "securityContext": {
+          "$ref": "#/definitions/k8sSecurityContext"
+        },
+        "serverSPIFFEID": {
+          "type": "string"
+        }
+      },
+      "type": "object"
+    },
+    "enabled": {
+      "type": "boolean"
+    },
+    "experimental": {
+      "additionalProperties": false,
+      "properties": {
+        "enabled": {
+          "type": "boolean"
+        },
+        "featureFlags": {
+          "items": {
+            "type": "string"
+          },
+          "type": "array"
+        },
+        "requirePQKEM": {
+          "type": "boolean"
+        },
+        "syncInterval": {
+          "type": "string"
+        }
+      },
+      "type": "object"
+    },
+    "extraContainers": {
+      "$ref": "#/definitions/k8sContainers"
+    },
+    "extraEnvVars": {
+      "$ref": "#/definitions/k8sEnvVars"
+    },
+    "extraVolumeMounts": {
+      "$ref": "#/definitions/k8sVolumeMounts"
+    },
+    "extraVolumes": {
+      "$ref": "#/definitions/k8sVolumes"
+    },
+    "fsGroupFix": {
+      "$ref": "#/definitions/imageWrapper"
+    },
+    "fullnameOverride": {
+      "type": "string"
+    },
+    "global": {
+      "$ref": "#/definitions/global"
     },
     "healthChecks": {
-      "type": "object",
+      "additionalProperties": false,
       "properties": {
         "port": {
-          "type": "integer",
-          "minimum": 1
+          "maximum": 65535,
+          "minimum": 1,
+          "type": "integer"
         }
-      }
+      },
+      "type": "object"
+    },
+    "hostAliases": {
+      "$ref": "#/definitions/k8sHostAliases"
+    },
+    "hostCert": {
+      "$ref": "#/definitions/imageWrapper"
+    },
+    "hostNetwork": {
+      "enum": [
+        true,
+        false,
+        "true",
+        "false",
+        "auto",
+        ""
+      ],
+      "type": [
+        "boolean",
+        "string"
+      ]
+    },
+    "image": {
+      "$ref": "#/definitions/image"
+    },
+    "imagePullSecrets": {
+      "$ref": "#/definitions/k8sLocalObjectReferenceList"
+    },
+    "initContainers": {
+      "$ref": "#/definitions/k8sContainers"
+    },
+    "keyManager": {
+      "additionalProperties": false,
+      "properties": {
+        "disk": {
+          "additionalProperties": false,
+          "properties": {
+            "enabled": {
+              "type": "boolean"
+            },
+            "mode": {
+              "enum": [
+                "hostPath",
+                "emptyDir"
+              ],
+              "type": "string"
+            }
+          },
+          "type": "object"
+        },
+        "memory": {
+          "$ref": "#/definitions/enabledFlag"
+        }
+      },
+      "type": "object"
+    },
+    "kubeletAddress": {
+      "additionalProperties": false,
+      "properties": {
+        "mode": {
+          "enum": [
+            "auto",
+            "localhost",
+            "hostname",
+            "hostip",
+            "custom",
+            ""
+          ],
+          "type": "string"
+        }
+      },
+      "type": "object"
+    },
+    "kubeletConnectByHostname": {
+      "enum": [
+        true,
+        false,
+        "true",
+        "false",
+        ""
+      ],
+      "type": [
+        "boolean",
+        "string"
+      ]
     },
     "livenessProbe": {
-      "type": "object",
+      "$ref": "#/definitions/probeTimings"
+    },
+    "logFormat": {
+      "enum": [
+        "text",
+        "json"
+      ],
+      "type": "string"
+    },
+    "logLevel": {
+      "enum": [
+        "debug",
+        "info",
+        "warn",
+        "error",
+        "DEBUG",
+        "INFO",
+        "WARN",
+        "ERROR"
+      ],
+      "type": "string"
+    },
+    "nameOverride": {
+      "type": "string"
+    },
+    "namespaceOverride": {
+      "type": "string"
+    },
+    "nodeAttestor": {
+      "additionalProperties": false,
       "properties": {
-        "initialDelaySeconds": {
-          "type": "integer",
-          "minimum": 0
+        "awsIID": {
+          "$ref": "#/definitions/enabledFlag"
         },
-        "periodSeconds": {
-          "type": "integer",
-          "minimum": 1
+        "gcpIIT": {
+          "$ref": "#/definitions/enabledFlag"
+        },
+        "httpChallenge": {
+          "additionalProperties": false,
+          "properties": {
+            "advertisedPort": {
+              "maximum": 65535,
+              "minimum": 0,
+              "type": "integer"
+            },
+            "agentname": {
+              "type": "string"
+            },
+            "enabled": {
+              "type": "boolean"
+            },
+            "port": {
+              "maximum": 65535,
+              "minimum": 0,
+              "type": "integer"
+            }
+          },
+          "type": "object"
+        },
+        "k8sPSAT": {
+          "$ref": "#/definitions/enabledFlag"
+        },
+        "tpmDirect": {
+          "additionalProperties": false,
+          "properties": {
+            "enabled": {
+              "type": "boolean"
+            },
+            "plugin": {
+              "additionalProperties": false,
+              "properties": {
+                "checksum": {
+                  "type": "string"
+                },
+                "image": {
+                  "$ref": "#/definitions/image"
+                },
+                "path": {
+                  "type": "string"
+                }
+              },
+              "type": "object"
+            },
+            "pubHash": {
+              "additionalProperties": false,
+              "properties": {
+                "enabled": {
+                  "type": "boolean"
+                },
+                "image": {
+                  "$ref": "#/definitions/image"
+                }
+              },
+              "type": "object"
+            }
+          },
+          "type": "object"
+        },
+        "x509POP": {
+          "additionalProperties": false,
+          "properties": {
+            "enabled": {
+              "type": "boolean"
+            },
+            "mode": {
+              "enum": [
+                "spiffe"
+              ],
+              "type": "string"
+            },
+            "spiffeEndpointSocket": {
+              "type": "string"
+            }
+          },
+          "type": "object"
         }
-      }
+      },
+      "type": "object"
+    },
+    "nodeSelector": {
+      "$ref": "#/definitions/stringMap"
+    },
+    "persistence": {
+      "additionalProperties": false,
+      "properties": {
+        "hostPath": {
+          "type": "string"
+        },
+        "type": {
+          "enum": [
+            "emptyDir",
+            "hostPath"
+          ],
+          "type": "string"
+        }
+      },
+      "type": "object"
+    },
+    "podAnnotations": {
+      "$ref": "#/definitions/stringMap"
+    },
+    "podLabels": {
+      "$ref": "#/definitions/stringMap"
+    },
+    "podSecurityContext": {
+      "$ref": "#/definitions/k8sPodSecurityContext"
+    },
+    "priorityClassName": {
+      "type": "string"
     },
     "readinessProbe": {
-      "type": "object",
+      "$ref": "#/definitions/probeTimings"
+    },
+    "rebootstrapDelay": {
+      "type": "string"
+    },
+    "rebootstrapMode": {
+      "enum": [
+        "never",
+        "auto",
+        "always"
+      ],
+      "type": "string"
+    },
+    "resources": {
+      "$ref": "#/definitions/k8sResourceRequirements"
+    },
+    "sds": {
+      "additionalProperties": false,
       "properties": {
-        "initialDelaySeconds": {
-          "type": "integer",
-          "minimum": 0
+        "defaultAllBundlesName": {
+          "type": "string"
         },
-        "periodSeconds": {
-          "type": "integer",
-          "minimum": 1
+        "defaultBundleName": {
+          "type": "string"
+        },
+        "defaultSVIDName": {
+          "type": "string"
+        },
+        "disableSPIFFECertValidation": {
+          "type": "boolean"
+        },
+        "enabled": {
+          "type": "boolean"
         }
-      }
+      },
+      "type": "object"
+    },
+    "securityContext": {
+      "$ref": "#/definitions/k8sSecurityContext"
+    },
+    "server": {
+      "additionalProperties": false,
+      "properties": {
+        "address": {
+          "type": "string"
+        },
+        "nameOverride": {
+          "type": "string"
+        },
+        "namespaceOverride": {
+          "type": "string"
+        },
+        "port": {
+          "maximum": 65535,
+          "minimum": 1,
+          "type": "integer"
+        }
+      },
+      "type": "object"
+    },
+    "serviceAccount": {
+      "$ref": "#/definitions/serviceAccount"
+    },
+    "socketAlternate": {
+      "additionalProperties": false,
+      "properties": {
+        "image": {
+          "$ref": "#/definitions/image"
+        },
+        "names": {
+          "items": {
+            "type": "string"
+          },
+          "type": "array"
+        }
+      },
+      "type": "object"
+    },
+    "socketPath": {
+      "minLength": 1,
+      "type": "string"
+    },
+    "sockets": {
+      "additionalProperties": false,
+      "properties": {
+        "admin": {
+          "additionalProperties": false,
+          "properties": {
+            "enabled": {
+              "type": "boolean"
+            },
+            "mountOnHost": {
+              "type": "boolean"
+            }
+          },
+          "type": "object"
+        },
+        "broker": {
+          "additionalProperties": false,
+          "properties": {
+            "enabled": {
+              "type": "boolean"
+            },
+            "mountOnHost": {
+              "type": "boolean"
+            }
+          },
+          "type": "object"
+        },
+        "hostBasePath": {
+          "type": "string"
+        }
+      },
+      "type": "object"
+    },
+    "telemetry": {
+      "additionalProperties": false,
+      "properties": {
+        "datadog": {
+          "additionalProperties": false,
+          "properties": {
+            "address": {
+              "type": "string"
+            },
+            "enabled": {
+              "type": "boolean"
+            },
+            "port": {
+              "maximum": 65535,
+              "minimum": 1,
+              "type": "integer"
+            }
+          },
+          "type": "object"
+        },
+        "prometheus": {
+          "additionalProperties": false,
+          "properties": {
+            "enabled": {
+              "type": "boolean"
+            },
+            "host": {
+              "type": "string"
+            },
+            "podMonitor": {
+              "$ref": "#/definitions/podMonitor"
+            },
+            "port": {
+              "maximum": 65535,
+              "minimum": 1,
+              "type": "integer"
+            }
+          },
+          "type": "object"
+        }
+      },
+      "type": "object"
+    },
+    "tolerations": {
+      "$ref": "#/definitions/k8sTolerations"
+    },
+    "tools": {
+      "additionalProperties": false,
+      "properties": {
+        "busybox": {
+          "$ref": "#/definitions/imageWrapper"
+        },
+        "kubectl": {
+          "$ref": "#/definitions/imageWrapper"
+        }
+      },
+      "type": "object"
+    },
+    "trustBundleFormat": {
+      "enum": [
+        "pem",
+        "spiffe"
+      ],
+      "type": "string"
+    },
+    "trustBundleHostPath": {
+      "type": "string"
+    },
+    "trustBundleURL": {
+      "type": "string"
+    },
+    "trustDomain": {
+      "type": "string"
+    },
+    "unsupportedBuiltInPlugins": {
+      "additionalProperties": false,
+      "properties": {
+        "keyManager": {
+          "additionalProperties": {
+            "type": "object"
+          },
+          "type": "object"
+        },
+        "nodeAttestor": {
+          "additionalProperties": {
+            "type": "object"
+          },
+          "type": "object"
+        },
+        "svidStore": {
+          "additionalProperties": {
+            "type": "object"
+          },
+          "type": "object"
+        },
+        "workloadAttestor": {
+          "additionalProperties": {
+            "type": "object"
+          },
+          "type": "object"
+        }
+      },
+      "type": "object"
+    },
+    "updateStrategy": {
+      "$ref": "#/definitions/daemonSetUpdateStrategy"
+    },
+    "upstream": {
+      "type": "boolean"
+    },
+    "workloadAttestors": {
+      "additionalProperties": false,
+      "properties": {
+        "k8s": {
+          "additionalProperties": false,
+          "properties": {
+            "brokerAPI": {
+              "additionalProperties": false,
+              "properties": {
+                "accessPolicy": {
+                  "enum": [
+                    "auto",
+                    "enforced",
+                    "permissive",
+                    ""
+                  ],
+                  "type": "string"
+                },
+                "brokers": {
+                  "additionalProperties": {
+                    "additionalProperties": false,
+                    "properties": {
+                      "enabled": {
+                        "type": "boolean"
+                      },
+                      "idTemplate": {
+                        "type": "string"
+                      },
+                      "impersonation": {
+                        "additionalProperties": false,
+                        "properties": {
+                          "clusterWidePodsOnly": {
+                            "enum": [
+                              true,
+                              false,
+                              "true",
+                              "false",
+                              "auto"
+                            ],
+                            "type": [
+                              "boolean",
+                              "string"
+                            ]
+                          }
+                        },
+                        "type": "object"
+                      },
+                      "podReferenceScope": {
+                        "enum": [
+                          "agent_node",
+                          "cluster",
+                          ""
+                        ],
+                        "type": "string"
+                      }
+                    },
+                    "type": "object"
+                  },
+                  "type": "object"
+                }
+              },
+              "type": "object"
+            },
+            "disableContainerSelectors": {
+              "type": "boolean"
+            },
+            "enabled": {
+              "type": "boolean"
+            },
+            "useNewContainerLocator": {
+              "type": "boolean"
+            },
+            "verboseContainerLocatorLogs": {
+              "type": "boolean"
+            },
+            "verification": {
+              "additionalProperties": false,
+              "properties": {
+                "hostCert": {
+                  "additionalProperties": false,
+                  "properties": {
+                    "basePath": {
+                      "type": "string"
+                    },
+                    "fileName": {
+                      "type": "string"
+                    }
+                  },
+                  "type": "object"
+                },
+                "type": {
+                  "enum": [
+                    "auto",
+                    "hostCert",
+                    "apiServerCA",
+                    "skip"
+                  ],
+                  "type": "string"
+                }
+              },
+              "type": "object"
+            }
+          },
+          "type": "object"
+        },
+        "unix": {
+          "$ref": "#/definitions/enabledFlag"
+        }
+      },
+      "type": "object"
     }
-  }
+  },
+  "type": "object"
 }

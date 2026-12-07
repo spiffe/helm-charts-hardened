@@ -161,7 +161,6 @@ spire-server:
     awsKMS:
       enabled: true
       region: us-west-2
-      plugin_data: {}
     disk:
       enabled: false
 `)
@@ -178,7 +177,6 @@ spire-server:
     awsPCA:
       enabled: true
       region: us-west-2
-      plugin_data: {}
 `)
 			Expect(err).Should(Succeed())
 			notes := objs["spire/charts/spire-server/templates/configmap.yaml"]

@@ -20,6 +20,11 @@ check-readme-versions: ## Verify chart README version badges match Chart.yaml
 	@echo Checking README version badges…
 	@.github/scripts/check-readme-versions.sh
 
+.PHONY: sync-schemas
+sync-schemas: ## Synchronize umbrella chart values.schema.json definitions from subchart schemas
+	@echo Syncing chart schemas…
+	@.github/scripts/sync-chart-schemas.sh
+
 ##@ Testing: (ensure to run on dedicated test cluster)
 
 .PHONY: clean-test-leftovers

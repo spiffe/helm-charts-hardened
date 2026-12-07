@@ -473,9 +473,6 @@ root-spire-server:
   controllerManager:
     ## @param root-spire-server.controllerManager.enabled Enable controller manager and provision CRD's
     enabled: true
-    externalControllerManagers:
-      ## @param root-spire-server.controllerManager.externalControllerManagers.enabled Flag to enable external controller managers
-      enabled: true
     validatingWebhookConfiguration:
       ## @param root-spire-server.controllerManager.validatingWebhookConfiguration.enabled Disable only when you have another instance on the k8s cluster with webhooks enabled.
       enabled: false

@@ -7,6 +7,7 @@ SCRIPTPATH="$(dirname "${SCRIPT}")"
 REPO_ROOT="$(dirname "${SCRIPTPATH}")/.."
 
 charts=(
+  "charts/spire-identity-exchange"
   "charts/spire"
   "charts/spire-ha-agent"
   "charts/spire-nested"

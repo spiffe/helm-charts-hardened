@@ -17,6 +17,7 @@ on:
       - '.github/tests/**/*.sh'
       - '.github/tests/**/*.json'
       - '.github/scripts/check-readme-versions.sh'
+      - '.github/scripts/sync-chart-schemas.sh'
       - '.github/scripts/install-image-cred-provider.sh'
       - 'examples/**/*.yaml'
       - 'examples/**/*.sh'

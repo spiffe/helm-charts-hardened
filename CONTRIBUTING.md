@@ -49,10 +49,11 @@ Another approach to testing the chart is by installing one of the examples in yo
 
 ## Generating documentation
 
-Any changes to Chart.yaml or values.yaml require an update of the README.md. This update can easily be generated using [readme-generator][].
+Any changes to Chart.yaml or values.yaml require an update of the README.md and `values.schema.json`. The README update can easily be generated using [readme-generator][]. If you update a subchart's `values.schema.json`, synchronize the umbrella chart schemas using `make sync-schemas`.
 
 ```shell
 ./helm-docs.sh
+make sync-schemas
 ```
 
 ## Bumping Chart version

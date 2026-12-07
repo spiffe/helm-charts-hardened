@@ -30,9 +30,6 @@ spiffe-oidc-discovery-provider:
       - ingress-nginx-controller.ingress-nginx
       - ingress-nginx-controller.ingress-nginx.svc.cluster.local
 
-    acme:
-      tosAccepted: false
-
   ingress:
     enabled: true
     className: nginx
