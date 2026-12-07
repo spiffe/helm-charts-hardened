@@ -260,3 +260,86 @@ erroring.
 {{-     $policy }}
 {{-   end }}
 {{- end }}
+
+{{/*
+Prints "true" when prometheus metrics are on. Takes a context with the agent's values.
+*/}}
+{{- define "spire-agent.prometheus-enabled" }}
+{{- if or (dig "telemetry" "prometheus" "enabled" .Values.telemetry.prometheus.enabled .Values.global) (and (dig "spire" "recommendations" "enabled" false .Values.global) (dig "spire" "recommendations" "prometheus" true .Values.global)) }}true{{ end }}
+{{- end }}
+
+{{/*
+Prints "true" when the agent listens on a port below 1024, which needs NET_BIND_SERVICE. Takes a context with the agent's values.
+*/}}
+{{- define "spire-agent.binds-low-port" }}
+{{- $ports := list .Values.healthChecks.port }}
+{{- if eq (.Values.nodeAttestor.httpChallenge.enabled | toString) "true" }}
+{{-   $ports = append $ports .Values.nodeAttestor.httpChallenge.port }}
+{{- end }}
+{{- if include "spire-agent.prometheus-enabled" . }}
+{{-   $ports = append $ports .Values.telemetry.prometheus.port }}
+{{- end }}
+{{- $low := false }}
+{{- range $port := $ports }}
+{{-   if and (gt (int $port) 0) (lt (int $port) 1024) }}
+{{-     $low = true }}
+{{-   end }}
+{{- end }}
+{{- if $low }}true{{ end }}
+{{- end }}
+
+{{/*
+Prints the capabilities scc.dropAllCapabilities auto adds back for what the chart knows a container needs, as YAML with
+an agent and an fsgroupfix list. Only on OpenShift in auto; false keeps the runtime's default ones.
+Takes a context with the agent's values; all agent profiles share the main scc values.
+*/}}
+{{- define "spire-agent.auto-capabilities" }}
+{{- $agent := list }}
+{{- $fsgroupfix := list }}
+{{- if and (eq (.Values.global.openshift | toString) "true") (eq (.Values.scc.dropAllCapabilities | toString) "auto") }}
+{{- /* binding a port below 1024 */}}
+{{-   if include "spire-agent.binds-low-port" . }}
+{{-     $agent = append $agent "NET_BIND_SERVICE" }}
+{{-   end }}
+{{- /* the unix attestor reads /proc/<pid>/exe of workloads running as other users to discover their path */}}
+{{-   if eq (dig "workloadAttestor" "unix" "plugin_data" "discover_workload_path" false .Values.unsupportedBuiltInPlugins | toString) "true" }}
+{{-     $agent = append $agent "SYS_PTRACE" }}
+{{-   end }}
+{{- /* fsgroupfix runs chown as root */}}
+{{-   if gt (int (dig "fsGroup" 0 (include "spire-lib.podsecuritycontext" . | fromYaml))) 0 }}
+{{-     $fsgroupfix = append $fsgroupfix "CHOWN" }}
+{{-   end }}
+{{- end }}
+{{- toYaml (dict "agent" $agent "fsgroupfix" $fsgroupfix) }}
+{{- end }}
+
+{{/*
+The init container that keeps the alternate socket names pointing at the agent socket. Takes a dict with the agent's
+Values, and the runAsUser and runAsGroup to run as.
+*/}}
+{{- define "spire-agent.ensure-alternate-names" -}}
+{{- $socketPath := include "spire-agent.socket-path" . -}}
+- name: ensure-alternate-names
+  image: {{ template "spire-lib.image" (dict "image" .Values.socketAlternate.image "global" .Values.global) }}
+  imagePullPolicy: {{ .Values.socketAlternate.image.pullPolicy | quote }}
+  command: ["sh", "-xc"]
+  {{- /* 1. Look for symlinks pointing at the wrong place and remove them. 2. Make symlinks that don't exist. 3. If new socket is pointing at an existing symlink, remove old symlink. */}}
+  args:
+    - |
+      cd {{ $socketPath | dir }}
+      {{- range index (include "spire-agent.socket-alternate-names" . | fromYaml) "names" }}
+      L=`readlink {{ . }}`
+      [ "x$L" != "x{{ $socketPath | base }}" ] && rm -f {{ . }}
+      [ ! -L {{ . }} ] && ln -s {{ $socketPath | base }} {{ . }}
+      {{- end }}
+      [ -L {{ $socketPath | base }} ] && rm -f {{ $socketPath | base }}
+      exit 0
+  resources:
+    {{- toYaml .Values.resources | nindent 4 }}
+  volumeMounts:
+    - name: spire-agent-socket-dir
+      mountPath: {{ $socketPath | dir }}
+  securityContext:
+    runAsUser: {{ $.runAsUser }}
+    runAsGroup: {{ $.runAsGroup }}
+{{- end }}
