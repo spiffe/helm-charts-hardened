@@ -13,6 +13,7 @@ import (
 	helmloader "helm.sh/helm/v3/pkg/chart/loader"
 	helmutil "helm.sh/helm/v3/pkg/chartutil"
 	helmengine "helm.sh/helm/v3/pkg/engine"
+	corev1 "k8s.io/api/core/v1"
 	yamlutil "k8s.io/apimachinery/pkg/util/yaml"
 )
 
@@ -105,6 +106,36 @@ func ValueStringRender(chart *helmchart.Chart, values string) (map[string]string
 	}
 	objs, err := helmengine.Render(&testChart, v)
 	return objs, err
+}
+
+// podContainers lists the init containers, then the containers, of every workload in rendered.
+func podContainers(rendered string) []corev1.Container {
+	var containers []corev1.Container
+	dec := yamlutil.NewYAMLOrJSONDecoder(strings.NewReader(rendered), 4096)
+	for {
+		var w workload
+		if err := dec.Decode(&w); err == io.EOF {
+			break
+		} else {
+			Expect(err).ShouldNot(HaveOccurred())
+		}
+		containers = append(containers, w.Spec.Template.Spec.InitContainers...)
+		containers = append(containers, w.Spec.Template.Spec.Containers...)
+	}
+	return containers
+}
+
+// addedCapabilities lists the capabilities container adds in any workload in rendered.
+func addedCapabilities(rendered, container string) []string {
+	var adds []string
+	for _, c := range podContainers(rendered) {
+		if c.Name == container && c.SecurityContext != nil && c.SecurityContext.Capabilities != nil {
+			for _, add := range c.SecurityContext.Capabilities.Add {
+				adds = append(adds, string(add))
+			}
+		}
+	}
+	return adds
 }
 
 var _ = Describe("Spire", func() {
@@ -1227,22 +1258,24 @@ spire-agent:
   securityContext:
     privileged: true
 `, false),
-			Entry("not with an fsGroup, as fsgroupfix runs chown as root", `
+			Entry("with an fsGroup, as fsgroupfix only adds back CHOWN", `
 global:
   openshift: true
 spire-agent:
   podSecurityContext:
+    runAsUser: 1000
     fsGroup: 1000
-`, false),
-			Entry("not when one agent profile sets an fsGroup", `
+`, true),
+			Entry("when one agent profile sets an fsGroup", `
 global:
   openshift: true
 spire-agent:
   agents:
     other:
       podSecurityContext:
+        runAsUser: 1000
         fsGroup: 1000
-`, false),
+`, true),
 			Entry("not for an injected container that keeps the default capabilities", `
 global:
   openshift: true
@@ -1286,7 +1319,7 @@ spire-agent:
         plugin_cmd: /app/example-attestor
         plugin_checksum: abc
 `, false),
-			Entry("not for httpChallenge on a port below 1024, which needs NET_BIND_SERVICE", `
+			Entry("for httpChallenge on a port below 1024, which only adds back NET_BIND_SERVICE", `
 global:
   openshift: true
 spire-agent:
@@ -1296,54 +1329,8 @@ spire-agent:
     httpChallenge:
       enabled: true
       port: 80
-`, false),
-			Entry("for httpChallenge on a port above 1023", `
-global:
-  openshift: true
-spire-agent:
-  nodeAttestor:
-    k8sPSAT:
-      enabled: false
-    httpChallenge:
-      enabled: true
-      port: 8080
 `, true),
-			Entry("for httpChallenge on a random port", `
-global:
-  openshift: true
-spire-agent:
-  nodeAttestor:
-    k8sPSAT:
-      enabled: false
-    httpChallenge:
-      enabled: true
-`, true),
-			Entry("not for a health check port below 1024", `
-global:
-  openshift: true
-spire-agent:
-  healthChecks:
-    port: 80
-`, false),
-			Entry("not for a prometheus port below 1024", `
-global:
-  openshift: true
-spire-agent:
-  telemetry:
-    prometheus:
-      enabled: true
-      port: 443
-`, false),
-			Entry("not when one agent profile sets a port below 1024", `
-global:
-  openshift: true
-spire-agent:
-  agents:
-    other:
-      healthChecks:
-        port: 80
-`, false),
-			Entry("not with an unsupported built-in plugin, which runs with the agent's capabilities", `
+			Entry("with the unsupported built-in unix attestor, which only adds back SYS_PTRACE", `
 global:
   openshift: true
 spire-agent:
@@ -1352,6 +1339,15 @@ spire-agent:
       unix:
         plugin_data:
           discover_workload_path: true
+`, true),
+			Entry("not with another unsupported built-in plugin, which runs with the agent's capabilities", `
+global:
+  openshift: true
+spire-agent:
+  unsupportedBuiltInPlugins:
+    workloadAttestor:
+      docker:
+        plugin_data: {}
 `, false),
 			Entry("not with an extra hostPath volume, whose files may need DAC_OVERRIDE", `
 global:
@@ -1369,25 +1365,6 @@ spire-agent:
   scc:
     dropAllCapabilities: false
 `, false),
-			Entry("when scc.dropAllCapabilities is auto", `
-global:
-  openshift: true
-spire-agent:
-  scc:
-    dropAllCapabilities: auto
-`, true),
-			Entry("with a custom plugin when scc.dropAllCapabilities is true", `
-global:
-  openshift: true
-spire-agent:
-  scc:
-    dropAllCapabilities: true
-  customPlugins:
-    workloadAttestor:
-      example:
-        plugin_cmd: /app/example-attestor
-        plugin_checksum: abc
-`, true),
 			Entry("with an extra volume that isn't a hostPath", `
 global:
   openshift: true
@@ -1398,15 +1375,191 @@ spire-agent:
         name: example
 `, true),
 		)
-		It("fails when scc.dropAllCapabilities isn't auto, true or false", func() {
-			_, err := ValueStringRender(chart, `
-global:
-  openshift: true
+		DescribeTable("fails when scc.dropAllCapabilities isn't auto or false", func(mode string) {
+			_, err := ValueStringRender(chart, "global:\n  openshift: true\nspire-agent:\n  scc:\n    dropAllCapabilities: "+mode+"\n")
+			Expect(err).Should(MatchError(ContainSubstring("spire-agent.scc.dropAllCapabilities must be auto or false")))
+		},
+			Entry("true", "true"),
+			Entry("anything else", "yes-please"),
+		)
+		Describe("allowed capabilities", func() {
+			dsTmpl := "spire/charts/spire-agent/templates/daemonset.yaml"
+			lowPort := `
 spire-agent:
-  scc:
-    dropAllCapabilities: yes-please
-`)
-			Expect(err).Should(MatchError(ContainSubstring("spire-agent.scc.dropAllCapabilities must be auto, true or false")))
+  nodeAttestor:
+    k8sPSAT:
+      enabled: false
+    httpChallenge:
+      enabled: true
+      port: 80
+`
+			DescribeTable("lists every capability a container in the agent pod adds", func(values string, allowed string) {
+				objs, err := ValueStringRender(chart, "global:\n  openshift: true\n"+values)
+				Expect(err).Should(Succeed())
+				Expect(objs[sccTmpl]).Should(ContainSubstring(allowed))
+			},
+				Entry("none by default", "", "allowedCapabilities: null\n"),
+				Entry("the agent's", `
+spire-agent:
+  securityContext:
+    capabilities:
+      add: [DAC_OVERRIDE]
+`, "allowedCapabilities:\n  - DAC_OVERRIDE\n"),
+				Entry("an agent profile's", `
+spire-agent:
+  agents:
+    other:
+      securityContext:
+        capabilities:
+          add: [DAC_OVERRIDE]
+`, "allowedCapabilities:\n  - DAC_OVERRIDE\n"),
+				Entry("dynamic registration's", `
+spire-agent:
+  dynamicRegistration:
+    enabled: true
+    securityContext:
+      capabilities:
+        add: [CHOWN]
+`, "allowedCapabilities:\n  - CHOWN\n"),
+				Entry("injected containers', sorted and once each", `
+spire-agent:
+  securityContext:
+    capabilities:
+      add: [SYS_PTRACE]
+  initContainers:
+    - name: setup
+      image: busybox
+      securityContext:
+        capabilities:
+          add: [SYS_PTRACE, CHOWN]
+  extraContainers:
+    - name: sidecar
+      image: busybox
+      securityContext:
+        capabilities:
+          add: [CHOWN]
+`, "allowedCapabilities:\n  - CHOWN\n  - SYS_PTRACE\n"),
+				Entry("NET_BIND_SERVICE next to the agent's own for a port below 1024", lowPort+`
+  securityContext:
+    capabilities:
+      add: [DAC_OVERRIDE]
+`, "allowedCapabilities:\n  - DAC_OVERRIDE\n  - NET_BIND_SERVICE\n"),
+				Entry("the agent's next to a custom plugin, which drops nothing", `
+spire-agent:
+  customPlugins:
+    workloadAttestor:
+      example:
+        plugin_cmd: /app/example-attestor
+        plugin_checksum: abc
+  securityContext:
+    capabilities:
+      add: [DAC_OVERRIDE]
+`, "allowedCapabilities:\n  - DAC_OVERRIDE\n"),
+			)
+			DescribeTable("drops nothing when a container adds ALL, as OpenShift rejects an SCC that both allows and drops it", func(all string) {
+				objs, err := ValueStringRender(chart, "global:\n  openshift: true\nspire-agent:\n  extraContainers:\n    - name: sidecar\n      image: busybox\n      securityContext:\n        capabilities:\n          drop: [ALL]\n          add: ["+all+"]\n")
+				Expect(err).Should(Succeed())
+				Expect(objs[sccTmpl]).Should(ContainSubstring("allowedCapabilities:\n  - " + all + "\n"))
+				Expect(objs[sccTmpl]).Should(ContainSubstring("requiredDropCapabilities: null\n"))
+			},
+				Entry("in upper case", "ALL"),
+				Entry("in lower case, which the runtime also reads as ALL", "all"),
+			)
+			openshift := "global:\n  openshift: true\n"
+			fsGroup := `
+spire-agent:
+  podSecurityContext:
+    runAsUser: 1000
+    runAsGroup: 1000
+    fsGroup: 1000
+`
+			unixPath := `
+spire-agent:
+  unsupportedBuiltInPlugins:
+    workloadAttestor:
+      unix:
+        plugin_data:
+          discover_workload_path: true
+`
+			DescribeTable("adds back only the capability a container is known to need on OpenShift", func(values, capability, container string) {
+				objs, err := ValueStringRender(chart, openshift+values)
+				Expect(err).Should(Succeed())
+				Expect(objs[sccTmpl]).Should(ContainSubstring("allowedCapabilities:\n  - " + capability + "\n"))
+				Expect(objs[sccTmpl]).Should(ContainSubstring("requiredDropCapabilities:\n  - ALL\n"))
+				Expect(addedCapabilities(objs[dsTmpl], container)).Should(ContainElement(capability))
+			},
+				Entry("NET_BIND_SERVICE for httpChallenge on a port below 1024", lowPort, "NET_BIND_SERVICE", "spire-agent"),
+				Entry("NET_BIND_SERVICE for prometheus turned on globally", `
+  telemetry:
+    prometheus:
+      enabled: true
+spire-agent:
+  telemetry:
+    prometheus:
+      port: 443
+`, "NET_BIND_SERVICE", "spire-agent"),
+				Entry("NET_BIND_SERVICE for an agent profile that only sets the port", `
+spire-agent:
+  nodeAttestor:
+    k8sPSAT:
+      enabled: false
+    httpChallenge:
+      enabled: true
+  agents:
+    other:
+      nodeAttestor:
+        httpChallenge:
+          port: 80
+`, "NET_BIND_SERVICE", "spire-agent"),
+				Entry("CHOWN for fsgroupfix", fsGroup, "CHOWN", "fsgroupfix"),
+				Entry("SYS_PTRACE for unix attestor path discovery", unixPath, "SYS_PTRACE", "spire-agent"),
+			)
+			DescribeTable("runs ensure-alternate-names", func(values string, order []string, runAsUser int64) {
+				objs, err := ValueStringRender(chart, values)
+				Expect(err).Should(Succeed())
+				var names []string
+				for _, c := range podContainers(objs[dsTmpl]) {
+					if c.Name == "fsgroupfix" || c.Name == "ensure-alternate-names" {
+						names = append(names, c.Name)
+					}
+					if c.Name == "ensure-alternate-names" {
+						Expect(c.SecurityContext.RunAsUser).Should(HaveValue(Equal(runAsUser)))
+					}
+				}
+				Expect(names).Should(Equal(order))
+			},
+				Entry("after fsgroupfix as the agent's user on OpenShift, where fsgroupfix only has CHOWN", openshift+fsGroup, []string{"fsgroupfix", "ensure-alternate-names"}, int64(1000)),
+				Entry("before fsgroupfix as root when scc.dropAllCapabilities is false", openshift+fsGroup+"  scc:\n    dropAllCapabilities: false\n", []string{"ensure-alternate-names", "fsgroupfix"}, int64(0)),
+				Entry("before fsgroupfix as root outside OpenShift", fsGroup, []string{"ensure-alternate-names", "fsgroupfix"}, int64(0)),
+				Entry("as root without an fsGroup", openshift, []string{"ensure-alternate-names"}, int64(0)),
+			)
+			DescribeTable("doesn't add back a capability", func(values, capability string) {
+				objs, err := ValueStringRender(chart, values)
+				Expect(err).Should(Succeed())
+				Expect(objs[sccTmpl]).ShouldNot(ContainSubstring(capability))
+				Expect(objs[dsTmpl]).ShouldNot(ContainSubstring(capability))
+			},
+				Entry("NET_BIND_SERVICE by default", openshift, "NET_BIND_SERVICE"),
+				Entry("NET_BIND_SERVICE for a disabled listener's port below 1024", openshift+`
+spire-agent:
+  telemetry:
+    prometheus:
+      enabled: false
+      port: 443
+`, "NET_BIND_SERVICE"),
+				Entry("NET_BIND_SERVICE when scc.dropAllCapabilities is false, which keeps the default capabilities", openshift+lowPort+"  scc:\n    dropAllCapabilities: false\n", "NET_BIND_SERVICE"),
+				Entry("NET_BIND_SERVICE outside OpenShift", lowPort, "NET_BIND_SERVICE"),
+				Entry("CHOWN for fsgroupfix when scc.dropAllCapabilities is false", openshift+fsGroup+"  scc:\n    dropAllCapabilities: false\n", "CHOWN"),
+				Entry("CHOWN for fsgroupfix outside OpenShift", fsGroup, "CHOWN"),
+				Entry("SYS_PTRACE for the unix attestor without path discovery", openshift+`
+spire-agent:
+  unsupportedBuiltInPlugins:
+    workloadAttestor:
+      unix:
+        plugin_data: {}
+`, "SYS_PTRACE"),
+				Entry("SYS_PTRACE for unix attestor path discovery outside OpenShift", unixPath, "SYS_PTRACE"),
+			)
 		})
 	})
 	Describe("spiffe-csi-driver.scc", func() {

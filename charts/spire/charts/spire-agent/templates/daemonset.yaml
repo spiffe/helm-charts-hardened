@@ -27,6 +27,14 @@
 {{-   $podSecurityContext =  mergeOverwrite (dict "runAsUser" 0 "runAsGroup" 0) .Values.podSecurityContext }}
 {{-   $_ := set $mainSecurityContext "privileged" true }}
 {{- end }}
+{{- $autoCapabilities := include "spire-agent.auto-capabilities" . | fromYaml }}
+{{- $agentSecurityContext := $mainSecurityContext }}
+{{- if $autoCapabilities.agent }}
+{{-   $agentSecurityContext = deepCopy $mainSecurityContext }}
+{{-   $capabilities := dig "capabilities" dict $agentSecurityContext }}
+{{-   $_ := set $capabilities "add" (concat (dig "add" (list) $capabilities) $autoCapabilities.agent | uniq) }}
+{{-   $_ := set $agentSecurityContext "capabilities" $capabilities }}
+{{- end }}
 {{- $resolvedMode := include "spire-agent.kubelet-address-mode-resolved" . }}
 {{- $cbh := or (eq $resolvedMode "hostname") (eq $resolvedMode "hostip") }}
 {{- $hostNetwork := eq (include "spire-agent.host-network" .) "true" }}
@@ -275,30 +283,8 @@ spec:
               mountPath: /tpm
           imagePullPolicy: {{ .Values.nodeAttestor.tpmDirect.plugin.image.pullPolicy | quote }}
         {{- end }}
-        {{- if $socketAlternateNames }}
-        - name: ensure-alternate-names
-          image: {{ template "spire-lib.image" (dict "image" .Values.socketAlternate.image "global" .Values.global) }}
-          imagePullPolicy: {{ .Values.socketAlternate.image.pullPolicy | quote }}
-          command: ["sh", "-xc"]
-          {{- /* 1. Look for symlinks pointing at the wrong place and remove them. 2. Make symlinks that don't exist. 3. If new socket is pointing at an existing symlink, remove old symlink. */}}
-          args:
-            - |
-              cd {{ $socketPath | dir }}
-              {{- range $socketAlternateNames }}
-              L=`readlink {{ . }}`
-              [ "x$L" != "x{{ $socketPath | base }}" ] && rm -f {{ . }}
-              [ ! -L {{ . }} ] && ln -s {{ $socketPath | base }} {{ . }}
-              {{- end }}
-              [ -L {{ $socketPath | base }} ] && rm -f {{ $socketPath | base }}
-              exit 0
-          resources:
-            {{- toYaml .Values.resources | nindent 12 }}
-          volumeMounts:
-            - name: spire-agent-socket-dir
-              mountPath: {{ $socketPath | dir }}
-          securityContext:
-            runAsUser: 0
-            runAsGroup: 0
+        {{- if and $socketAlternateNames (not $autoCapabilities.fsgroupfix) }}
+        {{- include "spire-agent.ensure-alternate-names" (dict "Values" .Values "runAsUser" 0 "runAsGroup" 0) | nindent 8 }}
         {{- end }}
         {{- if gt (int (dig "fsGroup" 0 $podSecurityContext)) 0 }}
         - name: fsgroupfix
@@ -324,6 +310,15 @@ spec:
           securityContext:
             runAsUser: 0
             runAsGroup: 0
+            {{- with $autoCapabilities.fsgroupfix }}
+            capabilities:
+              add: {{ toJson . }}
+            {{- end }}
+        {{- end }}
+        {{- /* fsgroupfix chowned the socket dir to the agent's user, and only has CHOWN when the SCC drops all capabilities,
+               so maintain the alternate names after it, as the agent's user */}}
+        {{- if and $socketAlternateNames $autoCapabilities.fsgroupfix }}
+        {{- include "spire-agent.ensure-alternate-names" (dict "Values" .Values "runAsUser" (dig "runAsUser" 0 $podSecurityContext) "runAsGroup" $podSecurityContext.fsGroup) | nindent 8 }}
         {{- end }}
         {{- if gt (len .Values.initContainers) 0 }}
         {{- toYaml .Values.initContainers | nindent 8 }}
@@ -334,7 +329,7 @@ spec:
           imagePullPolicy: {{ .Values.image.pullPolicy | quote }}
           args: ["-config", "/opt/spire/conf/agent/agent.conf"]
           securityContext:
-            {{- $mainSecurityContext | toYaml | nindent 12 }}
+            {{- $agentSecurityContext | toYaml | nindent 12 }}
           env:
             - name: PATH
               value: "/opt/spire/bin:/bin"
@@ -361,7 +356,7 @@ spec:
           ports:
             - containerPort: {{ .Values.healthChecks.port }}
               name: healthz
-            {{- if or (dig "telemetry" "prometheus" "enabled" .Values.telemetry.prometheus.enabled .Values.global) (and (dig "spire" "recommendations" "enabled" false .Values.global) (dig "spire" "recommendations" "prometheus" true .Values.global)) }}
+            {{- if include "spire-agent.prometheus-enabled" . }}
             - containerPort: {{ .Values.telemetry.prometheus.port }}
               name: prom
             {{- end }}
