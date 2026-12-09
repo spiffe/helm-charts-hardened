@@ -567,6 +567,31 @@ spire-agent:
 			Expect(notes).Should(ContainSubstring("join_token"))
 		})
 	})
+	Describe("spire-agent.workloadX509SVIDKeyType", func() {
+		It("omits workload_x509_svid_key_type when unset", func() {
+			objs, err := ValueStringRender(chart, "")
+			Expect(err).Should(Succeed())
+			cm := objs["spire/charts/spire-agent/templates/configmap.yaml"]
+			Expect(cm).ShouldNot(ContainSubstring("workload_x509_svid_key_type"))
+		})
+		It("sets workload_x509_svid_key_type when configured", func() {
+			objs, err := ValueStringRender(chart, `
+spire-agent:
+  workloadX509SVIDKeyType: ec-p384
+`)
+			Expect(err).Should(Succeed())
+			cm := objs["spire/charts/spire-agent/templates/configmap.yaml"]
+			Expect(cm).Should(ContainSubstring(`"workload_x509_svid_key_type": "ec-p384"`))
+		})
+		It("rejects invalid workloadX509SVIDKeyType", func() {
+			_, err := ValueStringRender(chart, `
+spire-agent:
+  workloadX509SVIDKeyType: invalid-key
+`)
+			Expect(err).Should(HaveOccurred())
+			Expect(err.Error()).Should(ContainSubstring("workloadX509SVIDKeyType must be one of [rsa-2048, rsa-4096, ec-p256, ec-p384, ml-dsa-44, ml-dsa-65, ml-dsa-87], got: invalid-key"))
+		})
+	})
 	Describe("tornjak-frontend.resources", func() {
 		frontendResources := func(values string) map[string]any {
 			objs, err := ValueStringRender(chart, `

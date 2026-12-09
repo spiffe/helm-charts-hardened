@@ -111,6 +111,8 @@ availabilityTarget: ""
 rebootstrapMode: always
 ## @param rebootstrapDelay The agent will rebootstrap after configured amount of time on unknown x509 cert from the server
 rebootstrapDelay: 10m
+## @param workloadX509SVIDKeyType The workload X509 SVID key type, valid values are "rsa-2048", "rsa-4096", "ec-p256", "ec-p384", "ml-dsa-44", "ml-dsa-65", and "ml-dsa-87"
+workloadX509SVIDKeyType: ""
 ## @param tlsConfig.minTLSVersion Minimum TLS version for the agent's inbound TLS listeners (SPIFFE Broker API, Prometheus HTTPS), e.g. VersionTLS12 or VersionTLS13. Not applied to the agent's connection to the server. If unset while another tlsConfig value is set, SPIRE uses TLS 1.2.
 ## @param tlsConfig.cipherSuites [array] Allowed TLS 1.2 cipher suites for the agent's inbound TLS listeners. Ignored when minTLSVersion is VersionTLS13.
 ## @param tlsConfig.curvePreferences [array] Preferred key exchange curves for the agent's inbound TLS listeners, in order, e.g. X25519MLKEM768, X25519, secp256r1. With a minimum of TLS 1.2 at least one classical curve is required.
