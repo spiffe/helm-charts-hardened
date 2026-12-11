@@ -26,7 +26,7 @@
 {{-     end }}
 {{-   end }}
 {{- /* custom and unsupported built-in plugins run with the agent's capabilities, except the unix attestor, whose
-       capabilities spire-agent.auto-capabilities knows */}}
+       capabilities spire-agent.added-back-capabilities knows */}}
 {{-   range $plugins := values (dig "customPlugins" dict $cfg) }}
 {{-     if $plugins }}
 {{-       $needsCapabilities = true }}
@@ -47,23 +47,26 @@
 {{-   end }}
 {{- end }}
 {{- $escalates = or $escalates $privileged }}
-{{- $needsCapabilities = or $needsCapabilities $privileged }}
-{{- /* scc.dropAllCapabilities false overrides the detection above and never drops.
+{{- /* scc.dropAllCapabilities overrides the detection above: false never drops, and true drops even when the chart
+       can't tell, so a container keeps only the capabilities it adds and the ones the chart adds back.
+       A privileged container has every capability anyway, so neither drops for it.
        All agent profiles share this SCC, so only the main values set it */}}
 {{- $mode := .Values.scc.dropAllCapabilities | toString }}
-{{- if not (has $mode (list "auto" "false")) }}
-{{-   fail (printf "spire-agent.scc.dropAllCapabilities must be auto or false, not %q" $mode) }}
-{{- end }}
-{{- if eq $mode "false" }}
-{{-   $needsCapabilities = true }}
+{{- if not (has $mode (list "auto" "true" "false")) }}
+{{-   fail (printf "spire-agent.scc.dropAllCapabilities must be auto, true or false, not %q" $mode) }}
 {{- end }}
 {{- /* OpenShift rejects an SCC that both allows and requires dropping a capability, so adding ALL drops nothing.
        The runtime reads ALL in any case, and would apply the required drop after the add */}}
+{{- $addsAll := false }}
 {{- range $c := $allowedCapabilities }}
 {{-   if eq (upper (toString $c)) "ALL" }}
-{{-     $needsCapabilities = true }}
+{{-     $addsAll = true }}
 {{-   end }}
 {{- end }}
+{{- if and (eq $mode "true") $addsAll (not $privileged) }}
+{{-   fail "spire-agent.scc.dropAllCapabilities true can't drop ALL while a container adds ALL: add only the capabilities it needs, or use auto" }}
+{{- end }}
+{{- $dropAll := and (ne $mode "false") (not $privileged) (not $addsAll) (or (eq $mode "true") (not $needsCapabilities)) }}
 {{- $hostPorts := false }}
 {{- range $cfg := $cfgs }}
 {{-   range $c := concat (dig "initContainers" (list) $cfg) (dig "extraContainers" (list) $cfg) }}
@@ -83,9 +86,9 @@
 {{-   if eq (include "spire-agent.host-network" (dict "Release" $.Release "Chart" $.Chart "Values" $values)) "true" }}
 {{-     $hostNetwork = true }}
 {{-   end }}
-{{- /* and every capability auto adds back */}}
-{{-   $auto := include "spire-agent.auto-capabilities" (dict "Values" $values) | fromYaml }}
-{{-   $allowedCapabilities = concat $allowedCapabilities $auto.agent $auto.fsgroupfix }}
+{{- /* and every capability the chart adds back */}}
+{{-   $addedBack := include "spire-agent.added-back-capabilities" (dict "Values" $values) | fromYaml }}
+{{-   $allowedCapabilities = concat $allowedCapabilities $addedBack.agent $addedBack.fsgroupfix }}
 {{- end }}
 {{- $seccomp := list "runtime/default" }}
 {{- range $cfg := $cfgs }}
@@ -136,11 +139,11 @@ fsGroup:
   type: RunAsAny
 groups: []
 priority: null
-{{- if $needsCapabilities }}
-requiredDropCapabilities: null
-{{- else }}
+{{- if $dropAll }}
 requiredDropCapabilities:
   - ALL
+{{- else }}
+requiredDropCapabilities: null
 {{- end }}
 seccompProfiles:
 {{- range $seccomp | uniq }}

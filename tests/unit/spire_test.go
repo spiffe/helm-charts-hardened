@@ -1365,6 +1365,76 @@ spire-agent:
   scc:
     dropAllCapabilities: false
 `, false),
+			Entry("when scc.dropAllCapabilities is true, even with a custom plugin", `
+global:
+  openshift: true
+spire-agent:
+  scc:
+    dropAllCapabilities: true
+  customPlugins:
+    workloadAttestor:
+      example:
+        plugin_cmd: /app/example-attestor
+        plugin_checksum: abc
+`, true),
+			Entry("when scc.dropAllCapabilities is true, even with another unsupported built-in plugin", `
+global:
+  openshift: true
+spire-agent:
+  scc:
+    dropAllCapabilities: true
+  unsupportedBuiltInPlugins:
+    workloadAttestor:
+      docker:
+        plugin_data: {}
+`, true),
+			Entry("when scc.dropAllCapabilities is true, even with an extra hostPath volume", `
+global:
+  openshift: true
+spire-agent:
+  scc:
+    dropAllCapabilities: true
+  extraVolumes:
+    - name: host-data
+      hostPath:
+        path: /var/lib/example
+`, true),
+			Entry("when scc.dropAllCapabilities is true, even with injected containers that keep the default capabilities", `
+global:
+  openshift: true
+spire-agent:
+  scc:
+    dropAllCapabilities: true
+  initContainers:
+    - name: setup
+      image: busybox
+  extraContainers:
+    - name: sidecar
+      image: busybox
+`, true),
+			Entry("not when scc.dropAllCapabilities is true for the tpmDirect attestor, which runs privileged", `
+global:
+  openshift: true
+spire-agent:
+  scc:
+    dropAllCapabilities: true
+  nodeAttestor:
+    k8sPSAT:
+      enabled: false
+    tpmDirect:
+      enabled: true
+`, false),
+			Entry("not when scc.dropAllCapabilities is true for a privileged agent, even one that adds ALL", `
+global:
+  openshift: true
+spire-agent:
+  scc:
+    dropAllCapabilities: true
+  securityContext:
+    privileged: true
+    capabilities:
+      add: [ALL]
+`, false),
 			Entry("with an extra volume that isn't a hostPath", `
 global:
   openshift: true
@@ -1375,12 +1445,27 @@ spire-agent:
         name: example
 `, true),
 		)
-		DescribeTable("fails when scc.dropAllCapabilities isn't auto or false", func(mode string) {
-			_, err := ValueStringRender(chart, "global:\n  openshift: true\nspire-agent:\n  scc:\n    dropAllCapabilities: "+mode+"\n")
-			Expect(err).Should(MatchError(ContainSubstring("spire-agent.scc.dropAllCapabilities must be auto or false")))
+		It("fails when scc.dropAllCapabilities isn't auto, true or false", func() {
+			_, err := ValueStringRender(chart, "global:\n  openshift: true\nspire-agent:\n  scc:\n    dropAllCapabilities: yes-please\n")
+			Expect(err).Should(MatchError(ContainSubstring("spire-agent.scc.dropAllCapabilities must be auto, true or false")))
+		})
+		DescribeTable("fails when scc.dropAllCapabilities is true and a container adds ALL, which it can't drop", func(values string) {
+			_, err := ValueStringRender(chart, "global:\n  openshift: true\nspire-agent:\n  scc:\n    dropAllCapabilities: true\n"+values)
+			Expect(err).Should(MatchError(ContainSubstring("spire-agent.scc.dropAllCapabilities true can't drop ALL while a container adds ALL")))
 		},
-			Entry("true", "true"),
-			Entry("anything else", "yes-please"),
+			Entry("the agent", `
+  securityContext:
+    capabilities:
+      add: [ALL]
+`),
+			Entry("an injected container, in lower case", `
+  extraContainers:
+    - name: sidecar
+      image: busybox
+      securityContext:
+        capabilities:
+          add: [all]
+`),
 		)
 		Describe("allowed capabilities", func() {
 			dsTmpl := "spire/charts/spire-agent/templates/daemonset.yaml"
@@ -1455,6 +1540,23 @@ spire-agent:
     capabilities:
       add: [DAC_OVERRIDE]
 `, "allowedCapabilities:\n  - DAC_OVERRIDE\n"),
+				Entry("an init container's next to a custom plugin when scc.dropAllCapabilities is true", `
+spire-agent:
+  scc:
+    dropAllCapabilities: true
+  customPlugins:
+    workloadAttestor:
+      example:
+        plugin_cmd: /app/example-attestor
+        plugin_checksum: abc
+  initContainers:
+    - name: fetch-plugin
+      image: busybox
+      securityContext:
+        capabilities:
+          drop: [ALL]
+          add: [CHOWN]
+`, "allowedCapabilities:\n  - CHOWN\n"),
 			)
 			DescribeTable("drops nothing when a container adds ALL, as OpenShift rejects an SCC that both allows and drops it", func(all string) {
 				objs, err := ValueStringRender(chart, "global:\n  openshift: true\nspire-agent:\n  extraContainers:\n    - name: sidecar\n      image: busybox\n      securityContext:\n        capabilities:\n          drop: [ALL]\n          add: ["+all+"]\n")
@@ -1513,6 +1615,9 @@ spire-agent:
 `, "NET_BIND_SERVICE", "spire-agent"),
 				Entry("CHOWN for fsgroupfix", fsGroup, "CHOWN", "fsgroupfix"),
 				Entry("SYS_PTRACE for unix attestor path discovery", unixPath, "SYS_PTRACE", "spire-agent"),
+				Entry("NET_BIND_SERVICE for a port below 1024 when scc.dropAllCapabilities is true", lowPort+"  scc:\n    dropAllCapabilities: true\n", "NET_BIND_SERVICE", "spire-agent"),
+				Entry("CHOWN for fsgroupfix when scc.dropAllCapabilities is true", fsGroup+"  scc:\n    dropAllCapabilities: true\n", "CHOWN", "fsgroupfix"),
+				Entry("SYS_PTRACE for unix attestor path discovery when scc.dropAllCapabilities is true", unixPath+"  scc:\n    dropAllCapabilities: true\n", "SYS_PTRACE", "spire-agent"),
 			)
 			DescribeTable("runs ensure-alternate-names", func(values string, order []string, runAsUser int64) {
 				objs, err := ValueStringRender(chart, values)
@@ -1529,6 +1634,7 @@ spire-agent:
 				Expect(names).Should(Equal(order))
 			},
 				Entry("after fsgroupfix as the agent's user on OpenShift, where fsgroupfix only has CHOWN", openshift+fsGroup, []string{"fsgroupfix", "ensure-alternate-names"}, int64(1000)),
+				Entry("after fsgroupfix as the agent's user when scc.dropAllCapabilities is true", openshift+fsGroup+"  scc:\n    dropAllCapabilities: true\n", []string{"fsgroupfix", "ensure-alternate-names"}, int64(1000)),
 				Entry("before fsgroupfix as root when scc.dropAllCapabilities is false", openshift+fsGroup+"  scc:\n    dropAllCapabilities: false\n", []string{"ensure-alternate-names", "fsgroupfix"}, int64(0)),
 				Entry("before fsgroupfix as root outside OpenShift", fsGroup, []string{"ensure-alternate-names", "fsgroupfix"}, int64(0)),
 				Entry("as root without an fsGroup", openshift, []string{"ensure-alternate-names"}, int64(0)),

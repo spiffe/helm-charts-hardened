@@ -289,14 +289,14 @@ Prints "true" when the agent listens on a port below 1024, which needs NET_BIND_
 {{- end }}
 
 {{/*
-Prints the capabilities scc.dropAllCapabilities auto adds back for what the chart knows a container needs, as YAML with
-an agent and an fsgroupfix list. Only on OpenShift in auto; false keeps the runtime's default ones.
+Prints the capabilities scc.dropAllCapabilities auto and true add back for what the chart knows a container needs, as
+YAML with an agent and an fsgroupfix list. Only on OpenShift; false keeps the runtime's default ones.
 Takes a context with the agent's values; all agent profiles share the main scc values.
 */}}
-{{- define "spire-agent.auto-capabilities" }}
+{{- define "spire-agent.added-back-capabilities" }}
 {{- $agent := list }}
 {{- $fsgroupfix := list }}
-{{- if and (eq (.Values.global.openshift | toString) "true") (eq (.Values.scc.dropAllCapabilities | toString) "auto") }}
+{{- if and (eq (.Values.global.openshift | toString) "true") (ne (.Values.scc.dropAllCapabilities | toString) "false") }}
 {{- /* binding a port below 1024 */}}
 {{-   if include "spire-agent.binds-low-port" . }}
 {{-     $agent = append $agent "NET_BIND_SERVICE" }}
