@@ -623,7 +623,7 @@ upstreamAuthority:
         ## @param upstreamAuthority.certManager.ca.privateKey.algorithm Algorithm to generate private key for CA
         algorithm: ECDSA
         ## @param upstreamAuthority.certManager.ca.privateKey.size Size of generated private key for CA
-        size: 256
+        size: 384
         ## @param upstreamAuthority.certManager.ca.privateKey.rotationPolicy Rotation policy for generated private key
         rotationPolicy: ""
       ## @param upstreamAuthority.certManager.ca.renewBefore How long to wait before renewing the CA
