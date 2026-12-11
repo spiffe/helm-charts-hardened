@@ -8,15 +8,26 @@
 {{- $_ := set $annotations "argocd.argoproj.io/sync-wave" (toString .Values.syncWave) }}
 {{- end }}
 {{- $annotations = mergeOverwrite $annotations .Values.csiDriverAnnotations }}
+{{- range $hook := list true false }}
+{{- $objLabels := deepCopy $labels }}
+{{- $objAnnotations := deepCopy $annotations }}
+{{- if $hook }}
+{{- $_ := set $objLabels "app.kubernetes.io/managed-by" "Helm" }}
+{{- $_ := set $objAnnotations "meta.helm.sh/release-name" $.Release.Name }}
+{{- $_ := set $objAnnotations "meta.helm.sh/release-namespace" $.Release.Namespace }}
+{{- $_ := set $objAnnotations "helm.sh/hook" "pre-install" }}
+{{- $_ := set $objAnnotations "helm.sh/hook-weight" "-1000" }}
+{{- end }}
+---
 apiVersion: storage.k8s.io/v1
 kind: CSIDriver
 metadata:
-  name: {{ .Values.pluginName | quote }}
-  {{- with $annotations }}
+  name: {{ $.Values.pluginName | quote }}
+  {{- with $objAnnotations }}
   annotations:
     {{- toYaml . | nindent 4 }}
   {{- end }}
-  {{- with $labels }}
+  {{- with $objLabels }}
   labels:
     {{- toYaml . | nindent 4 }}
   {{- end }}
@@ -37,3 +48,4 @@ spec:
   # Declare support for ephemeral volumes only.
   volumeLifecycleModes:
     - Ephemeral
+{{- end }}
