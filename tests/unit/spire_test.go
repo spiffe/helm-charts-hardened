@@ -1637,8 +1637,8 @@ spire-agent:
 			},
 				Entry("after fsgroupfix as the agent's user on OpenShift, where fsgroupfix only has CHOWN", openshift+fsGroup, []string{"fsgroupfix", "ensure-alternate-names"}, int64(1000)),
 				Entry("after fsgroupfix as the agent's user when scc.dropAllCapabilities is true", openshift+fsGroup+sccTrue, []string{"fsgroupfix", "ensure-alternate-names"}, int64(1000)),
-				Entry("before fsgroupfix as root when scc.dropAllCapabilities is false", openshift+fsGroup+sccFalse, []string{"ensure-alternate-names", "fsgroupfix"}, int64(0)),
-				Entry("before fsgroupfix as root outside OpenShift", fsGroup, []string{"ensure-alternate-names", "fsgroupfix"}, int64(0)),
+				Entry("after fsgroupfix as the agent's user when scc.dropAllCapabilities is false", openshift+fsGroup+sccFalse, []string{"fsgroupfix", "ensure-alternate-names"}, int64(1000)),
+				Entry("after fsgroupfix as the agent's user outside OpenShift", fsGroup, []string{"fsgroupfix", "ensure-alternate-names"}, int64(1000)),
 				Entry("as root without an fsGroup", openshift, []string{"ensure-alternate-names"}, int64(0)),
 			)
 			DescribeTable("doesn't add back a capability", func(values, capability string) {

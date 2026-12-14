@@ -283,9 +283,6 @@ spec:
               mountPath: /tpm
           imagePullPolicy: {{ .Values.nodeAttestor.tpmDirect.plugin.image.pullPolicy | quote }}
         {{- end }}
-        {{- if and $socketAlternateNames (not $addedBackCapabilities.fsgroupfix) }}
-        {{- include "spire-agent.ensure-alternate-names" (dict "Values" .Values "socketPath" $socketPath "names" $socketAlternateNames "runAsUser" 0 "runAsGroup" 0) | nindent 8 }}
-        {{- end }}
         {{- if gt (int (dig "fsGroup" 0 $podSecurityContext)) 0 }}
         - name: fsgroupfix
           image: {{ template "spire-lib.image" (dict "image" .Values.fsGroupFix.image "global" .Values.global) }}
@@ -315,10 +312,32 @@ spec:
               add: {{ toJson . }}
             {{- end }}
         {{- end }}
-        {{- /* fsgroupfix chowned the socket dir to the agent's user, and may keep only CHOWN when the chart adds it back,
-               so maintain the alternate names after it, as the agent's user */}}
-        {{- if and $socketAlternateNames $addedBackCapabilities.fsgroupfix }}
-        {{- include "spire-agent.ensure-alternate-names" (dict "Values" .Values "socketPath" $socketPath "names" $socketAlternateNames "runAsUser" (dig "runAsUser" 0 $podSecurityContext) "runAsGroup" $podSecurityContext.fsGroup) | nindent 8 }}
+        {{- if $socketAlternateNames }}
+        {{- /* after fsgroupfix, as the user that then owns the socket dir, so it needs no capabilities */}}
+        {{- $fsGroupFix := gt (int (dig "fsGroup" 0 $podSecurityContext)) 0 }}
+        - name: ensure-alternate-names
+          image: {{ template "spire-lib.image" (dict "image" .Values.socketAlternate.image "global" .Values.global) }}
+          imagePullPolicy: {{ .Values.socketAlternate.image.pullPolicy | quote }}
+          command: ["sh", "-xc"]
+          {{- /* 1. Look for symlinks pointing at the wrong place and remove them. 2. Make symlinks that don't exist. 3. If new socket is pointing at an existing symlink, remove old symlink. */}}
+          args:
+            - |
+              cd {{ $socketPath | dir }}
+              {{- range $socketAlternateNames }}
+              L=`readlink {{ . }}`
+              [ "x$L" != "x{{ $socketPath | base }}" ] && rm -f {{ . }}
+              [ ! -L {{ . }} ] && ln -s {{ $socketPath | base }} {{ . }}
+              {{- end }}
+              [ -L {{ $socketPath | base }} ] && rm -f {{ $socketPath | base }}
+              exit 0
+          resources:
+            {{- toYaml .Values.resources | nindent 12 }}
+          volumeMounts:
+            - name: spire-agent-socket-dir
+              mountPath: {{ $socketPath | dir }}
+          securityContext:
+            runAsUser: {{ ternary (dig "runAsUser" 0 $podSecurityContext) 0 $fsGroupFix }}
+            runAsGroup: {{ ternary $podSecurityContext.fsGroup 0 $fsGroupFix }}
         {{- end }}
         {{- if gt (len .Values.initContainers) 0 }}
         {{- toYaml .Values.initContainers | nindent 8 }}

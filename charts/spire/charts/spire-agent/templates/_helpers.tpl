@@ -308,34 +308,3 @@ Takes a context with the agent's values; all agent profiles share the main scc v
 {{- end }}
 {{- toYaml (dict "agent" $agent "fsgroupfix" $fsgroupfix) }}
 {{- end }}
-
-{{/*
-The init container that keeps the alternate socket names pointing at the agent socket. Takes a dict with the agent's
-Values, the socketPath, the alternate names, and the runAsUser and runAsGroup to run as.
-*/}}
-{{- define "spire-agent.ensure-alternate-names" -}}
-{{- $socketPath := .socketPath -}}
-- name: ensure-alternate-names
-  image: {{ template "spire-lib.image" (dict "image" .Values.socketAlternate.image "global" .Values.global) }}
-  imagePullPolicy: {{ .Values.socketAlternate.image.pullPolicy | quote }}
-  command: ["sh", "-xc"]
-  {{- /* 1. Look for symlinks pointing at the wrong place and remove them. 2. Make symlinks that don't exist. 3. If new socket is pointing at an existing symlink, remove old symlink. */}}
-  args:
-    - |
-      cd {{ $socketPath | dir }}
-      {{- range .names }}
-      L=`readlink {{ . }}`
-      [ "x$L" != "x{{ $socketPath | base }}" ] && rm -f {{ . }}
-      [ ! -L {{ . }} ] && ln -s {{ $socketPath | base }} {{ . }}
-      {{- end }}
-      [ -L {{ $socketPath | base }} ] && rm -f {{ $socketPath | base }}
-      exit 0
-  resources:
-    {{- toYaml .Values.resources | nindent 4 }}
-  volumeMounts:
-    - name: spire-agent-socket-dir
-      mountPath: {{ $socketPath | dir }}
-  securityContext:
-    runAsUser: {{ $.runAsUser }}
-    runAsGroup: {{ $.runAsGroup }}
-{{- end }}
