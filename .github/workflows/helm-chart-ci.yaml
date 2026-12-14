@@ -439,17 +439,12 @@ jobs:
           test "$(capeff)" = 0000000000000000
           check_issuance
 
-          # true with the fsGroup: fsgroupfix still gets CHOWN, and this restart also runs it over the directories it
-          # already chowned.
-          upgrade --set spire-agent.scc.dropAllCapabilities=true
+          # true with the fsGroup and a new alternate socket name: fsgroupfix still gets CHOWN and runs over the
+          # directories it already chowned, then ensure-alternate-names creates the new name as the agent's user.
+          upgrade --set spire-agent.scc.dropAllCapabilities=true \
+            --set 'spire-agent.socketAlternate.names={socket,api.sock,alternate.sock}'
           ready
           test "$(scc)" = "ALL|CHOWN"
-          check_issuance
-
-          # A new alternate socket name: ensure-alternate-names creates it as the agent's user, after fsgroupfix chowned
-          # the socket dir.
-          upgrade --set 'spire-agent.socketAlternate.names={socket,api.sock,alternate.sock}'
-          ready
           check_issuance alternate.sock
 
       - name: Show cluster state

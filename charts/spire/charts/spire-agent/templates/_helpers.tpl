@@ -279,13 +279,9 @@ Prints "true" when the agent listens on a port below 1024, which needs NET_BIND_
 {{- if include "spire-agent.prometheus-enabled" . }}
 {{-   $ports = append $ports .Values.telemetry.prometheus.port }}
 {{- end }}
-{{- $low := false }}
 {{- range $port := $ports }}
-{{-   if and (gt (int $port) 0) (lt (int $port) 1024) }}
-{{-     $low = true }}
-{{-   end }}
+{{-   if and (gt (int $port) 0) (lt (int $port) 1024) }}true{{ end }}
 {{- end }}
-{{- if $low }}true{{ end }}
 {{- end }}
 
 {{/*
@@ -315,10 +311,10 @@ Takes a context with the agent's values; all agent profiles share the main scc v
 
 {{/*
 The init container that keeps the alternate socket names pointing at the agent socket. Takes a dict with the agent's
-Values, and the runAsUser and runAsGroup to run as.
+Values, the socketPath, the alternate names, and the runAsUser and runAsGroup to run as.
 */}}
 {{- define "spire-agent.ensure-alternate-names" -}}
-{{- $socketPath := include "spire-agent.socket-path" . -}}
+{{- $socketPath := .socketPath -}}
 - name: ensure-alternate-names
   image: {{ template "spire-lib.image" (dict "image" .Values.socketAlternate.image "global" .Values.global) }}
   imagePullPolicy: {{ .Values.socketAlternate.image.pullPolicy | quote }}
@@ -327,7 +323,7 @@ Values, and the runAsUser and runAsGroup to run as.
   args:
     - |
       cd {{ $socketPath | dir }}
-      {{- range index (include "spire-agent.socket-alternate-names" . | fromYaml) "names" }}
+      {{- range .names }}
       L=`readlink {{ . }}`
       [ "x$L" != "x{{ $socketPath | base }}" ] && rm -f {{ . }}
       [ ! -L {{ . }} ] && ln -s {{ $socketPath | base }} {{ . }}

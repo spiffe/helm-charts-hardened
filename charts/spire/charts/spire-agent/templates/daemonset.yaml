@@ -284,7 +284,7 @@ spec:
           imagePullPolicy: {{ .Values.nodeAttestor.tpmDirect.plugin.image.pullPolicy | quote }}
         {{- end }}
         {{- if and $socketAlternateNames (not $addedBackCapabilities.fsgroupfix) }}
-        {{- include "spire-agent.ensure-alternate-names" (dict "Values" .Values "runAsUser" 0 "runAsGroup" 0) | nindent 8 }}
+        {{- include "spire-agent.ensure-alternate-names" (dict "Values" .Values "socketPath" $socketPath "names" $socketAlternateNames "runAsUser" 0 "runAsGroup" 0) | nindent 8 }}
         {{- end }}
         {{- if gt (int (dig "fsGroup" 0 $podSecurityContext)) 0 }}
         - name: fsgroupfix
@@ -315,10 +315,10 @@ spec:
               add: {{ toJson . }}
             {{- end }}
         {{- end }}
-        {{- /* fsgroupfix chowned the socket dir to the agent's user, and only has CHOWN when the SCC drops all capabilities,
+        {{- /* fsgroupfix chowned the socket dir to the agent's user, and may keep only CHOWN when the chart adds it back,
                so maintain the alternate names after it, as the agent's user */}}
         {{- if and $socketAlternateNames $addedBackCapabilities.fsgroupfix }}
-        {{- include "spire-agent.ensure-alternate-names" (dict "Values" .Values "runAsUser" (dig "runAsUser" 0 $podSecurityContext) "runAsGroup" $podSecurityContext.fsGroup) | nindent 8 }}
+        {{- include "spire-agent.ensure-alternate-names" (dict "Values" .Values "socketPath" $socketPath "names" $socketAlternateNames "runAsUser" (dig "runAsUser" 0 $podSecurityContext) "runAsGroup" $podSecurityContext.fsGroup) | nindent 8 }}
         {{- end }}
         {{- if gt (len .Values.initContainers) 0 }}
         {{- toYaml .Values.initContainers | nindent 8 }}

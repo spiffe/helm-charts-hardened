@@ -336,26 +336,6 @@ spire-agent:
           drop: [ALL]
           add: [CHOWN]
 `),
-		Entry("with scc.dropAllCapabilities true and the agent on a port below 1024", `
-global:
-  openshift: true
-spire-agent:
-  scc:
-    dropAllCapabilities: true
-  healthChecks:
-    port: 80
-`),
-		Entry("with scc.dropAllCapabilities true and a non-root agent with an fsGroup", `
-global:
-  openshift: true
-spire-agent:
-  scc:
-    dropAllCapabilities: true
-  podSecurityContext:
-    runAsUser: 1000
-    runAsGroup: 1000
-    fsGroup: 1000
-`),
 		Entry("with an agent that adds ALL", `
 global:
   openshift: true

@@ -47,10 +47,6 @@
 {{-   end }}
 {{- end }}
 {{- $escalates = or $escalates $privileged }}
-{{- /* scc.dropAllCapabilities overrides the detection above: false never drops, and true drops even when the chart
-       can't tell, so a container keeps only the capabilities it adds and the ones the chart adds back.
-       A privileged container has every capability anyway, so neither drops for it.
-       All agent profiles share this SCC, so only the main values set it */}}
 {{- $mode := .Values.scc.dropAllCapabilities | toString }}
 {{- if not (has $mode (list "auto" "true" "false")) }}
 {{-   fail (printf "spire-agent.scc.dropAllCapabilities must be auto, true or false, not %q" $mode) }}
@@ -66,6 +62,10 @@
 {{- if and (eq $mode "true") $addsAll (not $privileged) }}
 {{-   fail "spire-agent.scc.dropAllCapabilities true can't drop ALL while a container adds ALL: add only the capabilities it needs, or use auto" }}
 {{- end }}
+{{- /* scc.dropAllCapabilities overrides the detection above: false never drops, and true drops even when the chart
+       can't tell, so a container keeps only the capabilities it adds and the ones the chart adds back.
+       A privileged container has every capability anyway, so neither drops for it.
+       All agent profiles share this SCC, so only the main values set it */}}
 {{- $dropAll := and (ne $mode "false") (not $privileged) (not $addsAll) (or (eq $mode "true") (not $needsCapabilities)) }}
 {{- $hostPorts := false }}
 {{- range $cfg := $cfgs }}

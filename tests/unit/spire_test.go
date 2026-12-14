@@ -111,14 +111,8 @@ func ValueStringRender(chart *helmchart.Chart, values string) (map[string]string
 // podContainers lists the init containers, then the containers, of every workload in rendered.
 func podContainers(rendered string) []corev1.Container {
 	var containers []corev1.Container
-	dec := yamlutil.NewYAMLOrJSONDecoder(strings.NewReader(rendered), 4096)
-	for {
-		var w workload
-		if err := dec.Decode(&w); err == io.EOF {
-			break
-		} else {
-			Expect(err).ShouldNot(HaveOccurred())
-		}
+	_, workloads := decodeAll(map[string]string{"workloads.yaml": rendered}, nil)
+	for _, w := range workloads {
 		containers = append(containers, w.Spec.Template.Spec.InitContainers...)
 		containers = append(containers, w.Spec.Template.Spec.Containers...)
 	}
@@ -1446,7 +1440,13 @@ spire-agent:
 `, true),
 		)
 		It("fails when scc.dropAllCapabilities isn't auto, true or false", func() {
-			_, err := ValueStringRender(chart, "global:\n  openshift: true\nspire-agent:\n  scc:\n    dropAllCapabilities: yes-please\n")
+			_, err := ValueStringRender(chart, `
+global:
+  openshift: true
+spire-agent:
+  scc:
+    dropAllCapabilities: yes-please
+`)
 			Expect(err).Should(MatchError(ContainSubstring("spire-agent.scc.dropAllCapabilities must be auto, true or false")))
 		})
 		DescribeTable("fails when scc.dropAllCapabilities is true and a container adds ALL, which it can't drop", func(values string) {
@@ -1583,6 +1583,8 @@ spire-agent:
         plugin_data:
           discover_workload_path: true
 `
+			sccTrue := "  scc:\n    dropAllCapabilities: true\n"
+			sccFalse := "  scc:\n    dropAllCapabilities: false\n"
 			DescribeTable("adds back only the capability a container is known to need on OpenShift", func(values, capability, container string) {
 				objs, err := ValueStringRender(chart, openshift+values)
 				Expect(err).Should(Succeed())
@@ -1615,9 +1617,9 @@ spire-agent:
 `, "NET_BIND_SERVICE", "spire-agent"),
 				Entry("CHOWN for fsgroupfix", fsGroup, "CHOWN", "fsgroupfix"),
 				Entry("SYS_PTRACE for unix attestor path discovery", unixPath, "SYS_PTRACE", "spire-agent"),
-				Entry("NET_BIND_SERVICE for a port below 1024 when scc.dropAllCapabilities is true", lowPort+"  scc:\n    dropAllCapabilities: true\n", "NET_BIND_SERVICE", "spire-agent"),
-				Entry("CHOWN for fsgroupfix when scc.dropAllCapabilities is true", fsGroup+"  scc:\n    dropAllCapabilities: true\n", "CHOWN", "fsgroupfix"),
-				Entry("SYS_PTRACE for unix attestor path discovery when scc.dropAllCapabilities is true", unixPath+"  scc:\n    dropAllCapabilities: true\n", "SYS_PTRACE", "spire-agent"),
+				Entry("NET_BIND_SERVICE for a port below 1024 when scc.dropAllCapabilities is true", lowPort+sccTrue, "NET_BIND_SERVICE", "spire-agent"),
+				Entry("CHOWN for fsgroupfix when scc.dropAllCapabilities is true", fsGroup+sccTrue, "CHOWN", "fsgroupfix"),
+				Entry("SYS_PTRACE for unix attestor path discovery when scc.dropAllCapabilities is true", unixPath+sccTrue, "SYS_PTRACE", "spire-agent"),
 			)
 			DescribeTable("runs ensure-alternate-names", func(values string, order []string, runAsUser int64) {
 				objs, err := ValueStringRender(chart, values)
@@ -1634,8 +1636,8 @@ spire-agent:
 				Expect(names).Should(Equal(order))
 			},
 				Entry("after fsgroupfix as the agent's user on OpenShift, where fsgroupfix only has CHOWN", openshift+fsGroup, []string{"fsgroupfix", "ensure-alternate-names"}, int64(1000)),
-				Entry("after fsgroupfix as the agent's user when scc.dropAllCapabilities is true", openshift+fsGroup+"  scc:\n    dropAllCapabilities: true\n", []string{"fsgroupfix", "ensure-alternate-names"}, int64(1000)),
-				Entry("before fsgroupfix as root when scc.dropAllCapabilities is false", openshift+fsGroup+"  scc:\n    dropAllCapabilities: false\n", []string{"ensure-alternate-names", "fsgroupfix"}, int64(0)),
+				Entry("after fsgroupfix as the agent's user when scc.dropAllCapabilities is true", openshift+fsGroup+sccTrue, []string{"fsgroupfix", "ensure-alternate-names"}, int64(1000)),
+				Entry("before fsgroupfix as root when scc.dropAllCapabilities is false", openshift+fsGroup+sccFalse, []string{"ensure-alternate-names", "fsgroupfix"}, int64(0)),
 				Entry("before fsgroupfix as root outside OpenShift", fsGroup, []string{"ensure-alternate-names", "fsgroupfix"}, int64(0)),
 				Entry("as root without an fsGroup", openshift, []string{"ensure-alternate-names"}, int64(0)),
 			)
@@ -1653,9 +1655,9 @@ spire-agent:
       enabled: false
       port: 443
 `, "NET_BIND_SERVICE"),
-				Entry("NET_BIND_SERVICE when scc.dropAllCapabilities is false, which keeps the default capabilities", openshift+lowPort+"  scc:\n    dropAllCapabilities: false\n", "NET_BIND_SERVICE"),
+				Entry("NET_BIND_SERVICE when scc.dropAllCapabilities is false, which keeps the default capabilities", openshift+lowPort+sccFalse, "NET_BIND_SERVICE"),
 				Entry("NET_BIND_SERVICE outside OpenShift", lowPort, "NET_BIND_SERVICE"),
-				Entry("CHOWN for fsgroupfix when scc.dropAllCapabilities is false", openshift+fsGroup+"  scc:\n    dropAllCapabilities: false\n", "CHOWN"),
+				Entry("CHOWN for fsgroupfix when scc.dropAllCapabilities is false", openshift+fsGroup+sccFalse, "CHOWN"),
 				Entry("CHOWN for fsgroupfix outside OpenShift", fsGroup, "CHOWN"),
 				Entry("SYS_PTRACE for the unix attestor without path discovery", openshift+`
 spire-agent:
