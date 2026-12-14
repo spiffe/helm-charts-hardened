@@ -345,39 +345,112 @@ jobs:
           test "$(scc)" = "ALL|"
           test "$(capeff)" = 0000000000000000
 
-          # auto with the health port below 1024: the agent needs NET_BIND_SERVICE, so the SCC drops nothing and the agent
-          # keeps the runtime's default capabilities.
+          # auto with the health port below 1024: the SCC still drops ALL, and the chart adds back NET_BIND_SERVICE, so the
+          # agent binds the port with only that one.
           upgrade --set spire-agent.healthChecks.port=1000
           ready
-          test "$(scc)" = "|"
-          defaults=$(capeff)
+          test "$(scc)" = "ALL|NET_BIND_SERVICE"
+          test "$(capeff)" = 0000000000000400
+
+          # auto with a sidecar that adds CHOWN but doesn't drop ALL: the chart can't tell what the sidecar needs, so the
+          # SCC drops nothing and the sidecar keeps the runtime's default capabilities.
+          upgrade --set-json "spire-agent.extraContainers=[{\"name\":\"sidecar\",\"image\":\"${busybox_image}\",\"command\":[\"sleep\",\"3600\"],\"securityContext\":{\"capabilities\":{\"add\":[\"CHOWN\"]}}}]"
+          ready
+          test "$(scc)" = "|CHOWN NET_BIND_SERVICE"
+          defaults=$(capeff sidecar)
           test "$defaults" != 0000000000000000
 
-          # true with the health port below 1024 and no capability added: the SCC drops ALL, so the agent has none and
-          # can't bind the port.
+          # true with the same sidecar: the SCC drops ALL anyway, so each container keeps only what it or the chart adds.
           upgrade --set spire-agent.scc.dropAllCapabilities=true
-          test "$(scc)" = "ALL|"
-          for _ in $(seq 60); do
-            kubectl logs -n spire-mgmt ds/spire-agent -c spire-agent 2>/dev/null | grep -q 'bind: permission denied' && break
-            sleep 2
-          done
-          kubectl logs -n spire-mgmt ds/spire-agent -c spire-agent | grep 'bind: permission denied'
-          test "$(capeff)" = 0000000000000000
-
-          # true with the agent adding NET_BIND_SERVICE and a sidecar adding CHOWN: the SCC allows both, and each
-          # container keeps only the one it adds.
-          upgrade --set 'spire-agent.securityContext.capabilities.add[0]=NET_BIND_SERVICE' --set-json "spire-agent.extraContainers=[{\"name\":\"sidecar\",\"image\":\"${busybox_image}\",\"command\":[\"sleep\",\"3600\"],\"securityContext\":{\"capabilities\":{\"add\":[\"CHOWN\"]}}}]"
           ready
           test "$(scc)" = "ALL|CHOWN NET_BIND_SERVICE"
           test "$(capeff)" = 0000000000000400
           test "$(capeff sidecar)" = 0000000000000001
 
-          # false: the SCC drops nothing but still allows what the containers add, and the agent keeps the runtime's defaults.
+          # false: the SCC drops nothing and the chart adds nothing back, but the SCC still allows what the sidecar adds,
+          # and the agent keeps the runtime's defaults.
           upgrade --set spire-agent.scc.dropAllCapabilities=false
           ready
-          test "$(scc)" = "|CHOWN NET_BIND_SERVICE"
+          test "$(scc)" = "|CHOWN"
           test "$(capeff)" = "$defaults"
           helm test spire -n spire-mgmt
+
+          # The rest checks that the agent still issues SVIDs with only the capabilities the chart adds back. A workload
+          # outside the SPIRE namespaces gets an X.509 SVID for its service account from the agent, and the agent still
+          # issues JWT-SVIDs that verify against the OIDC discovery provider's keys.
+          kubectl create namespace svid-test
+          kubectl label namespace svid-test --overwrite security.openshift.io/scc.podSecurityLabelSync=false \
+            pod-security.kubernetes.io/enforce=privileged
+          agent_image=$(kubectl get ds -n spire-mgmt spire-agent -o jsonpath='{.spec.template.spec.containers[0].image}')
+          check_issuance() {
+            kubectl delete pod -n svid-test svid-test --ignore-not-found --wait
+            kubectl apply -n svid-test -f - <<EOF
+          apiVersion: v1
+          kind: Pod
+          metadata:
+            name: svid-test
+          spec:
+            restartPolicy: OnFailure
+            initContainers:
+              - name: fetch
+                image: ${agent_image}
+                command: [/opt/spire/bin/spire-agent, api, fetch, x509, -socketPath, "/spire-agent/${1:-spire-agent.sock}", -write, /data]
+                volumeMounts:
+                  - {name: spire-api, mountPath: /spire-agent, readOnly: true}
+                  - {name: data, mountPath: /data}
+            containers:
+              - name: svid
+                image: ${busybox_image}
+                command: [cat, /data/svid.0.pem]
+                volumeMounts: [{name: data, mountPath: /data}]
+              - name: bundle
+                image: ${busybox_image}
+                command: [cat, /data/bundle.0.pem]
+                volumeMounts: [{name: data, mountPath: /data}]
+            volumes:
+              - {name: spire-api, csi: {driver: csi.spiffe.io, readOnly: true}}
+              - {name: data, emptyDir: {}}
+          EOF
+            kubectl wait -n svid-test pod/svid-test --for=jsonpath='{.status.phase}'=Succeeded --timeout 3m
+            kubectl logs -n svid-test svid-test -c svid > svid.pem
+            kubectl logs -n svid-test svid-test -c bundle > bundle.pem
+            openssl x509 -in svid.pem -noout -subject -issuer -dates -ext subjectAltName
+            openssl x509 -in svid.pem -noout -ext subjectAltName | grep -x ' *URI:spiffe://example.org/ns/svid-test/sa/default'
+            openssl verify -CAfile bundle.pem -untrusted svid.pem svid.pem
+            helm test spire -n spire-mgmt --filter name=spire-spiffe-oidc-discovery-provider-test-keys
+          }
+
+          # auto with a root agent on the health port below 1024 and the unix attestor discovering workload paths: the
+          # chart adds back NET_BIND_SERVICE and SYS_PTRACE, which reads /proc/<pid>/exe of workloads running as other users.
+          upgrade --set spire-agent.scc.dropAllCapabilities=auto --set-json 'spire-agent.extraContainers=[]' \
+            --set spire-agent.unsupportedBuiltInPlugins.workloadAttestor.unix.plugin_data.discover_workload_path=true
+          ready
+          test "$(scc)" = "ALL|NET_BIND_SERVICE SYS_PTRACE"
+          test "$(capeff)" = 0000000000080400
+          check_issuance
+
+          # auto with a non-root agent and an fsGroup: fsgroupfix runs chown as root, so the chart adds back CHOWN to it.
+          upgrade --set spire-agent.healthChecks.port=9982 \
+            --set spire-agent.unsupportedBuiltInPlugins.workloadAttestor.unix.plugin_data.discover_workload_path=false \
+            --set spire-agent.podSecurityContext.runAsUser=1000,spire-agent.podSecurityContext.runAsGroup=1000 \
+            --set spire-agent.podSecurityContext.fsGroup=1000
+          ready
+          test "$(scc)" = "ALL|CHOWN"
+          test "$(capeff)" = 0000000000000000
+          check_issuance
+
+          # true with the fsGroup: fsgroupfix still gets CHOWN, and this restart also runs it over the directories it
+          # already chowned.
+          upgrade --set spire-agent.scc.dropAllCapabilities=true
+          ready
+          test "$(scc)" = "ALL|CHOWN"
+          check_issuance
+
+          # A new alternate socket name: ensure-alternate-names creates it as the agent's user, after fsgroupfix chowned
+          # the socket dir.
+          upgrade --set 'spire-agent.socketAlternate.names={socket,api.sock,alternate.sock}'
+          ready
+          check_issuance alternate.sock
 
       - name: Show cluster state
         if: failure()
