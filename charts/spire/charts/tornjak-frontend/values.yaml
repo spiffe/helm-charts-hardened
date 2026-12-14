@@ -186,4 +186,4 @@ tests:
       registry: cgr.dev
       repository: chainguard/bash
       pullPolicy: IfNotPresent
-      tag: latest@sha256:28200f8f0b0acf62ae9a299e5299f9b2f5a0665c227a26a5d4bb94770219ec1c
+      tag: latest@sha256:5ddd42d7e85ff551354b570810b638cdd2ce8fa5fe176be51cf75d9b19c34a3f
