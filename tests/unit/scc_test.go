@@ -276,5 +276,93 @@ spire-agent:
     hostnet:
       hostNetwork: true
 `),
+		Entry("with the agent on a port below 1024", `
+global:
+  openshift: true
+spire-agent:
+  healthChecks:
+    port: 80
+`),
+		Entry("with a non-root agent with an fsGroup", `
+global:
+  openshift: true
+spire-agent:
+  podSecurityContext:
+    runAsUser: 1000
+    runAsGroup: 1000
+    fsGroup: 1000
+`),
+		Entry("with unix attestor path discovery", `
+global:
+  openshift: true
+spire-agent:
+  unsupportedBuiltInPlugins:
+    workloadAttestor:
+      unix:
+        plugin_data:
+          discover_workload_path: true
+`),
+		Entry("with capabilities the agent and an injected container add", `
+global:
+  openshift: true
+spire-agent:
+  securityContext:
+    capabilities:
+      add: [DAC_OVERRIDE]
+  extraContainers:
+    - name: sidecar
+      image: busybox
+      securityContext:
+        capabilities:
+          drop: [ALL]
+          add: [SYS_TIME]
+`),
+		Entry("with scc.dropAllCapabilities true, a custom plugin and an init container that adds CHOWN", `
+global:
+  openshift: true
+spire-agent:
+  scc:
+    dropAllCapabilities: true
+  customPlugins:
+    svidStore:
+      example:
+        plugin_cmd: /plugins/example-svidstore
+        plugin_checksum: abc
+  initContainers:
+    - name: fetch-plugin
+      image: busybox
+      securityContext:
+        capabilities:
+          drop: [ALL]
+          add: [CHOWN]
+`),
+		Entry("with scc.dropAllCapabilities true and the agent on a port below 1024", `
+global:
+  openshift: true
+spire-agent:
+  scc:
+    dropAllCapabilities: true
+  healthChecks:
+    port: 80
+`),
+		Entry("with scc.dropAllCapabilities true and a non-root agent with an fsGroup", `
+global:
+  openshift: true
+spire-agent:
+  scc:
+    dropAllCapabilities: true
+  podSecurityContext:
+    runAsUser: 1000
+    runAsGroup: 1000
+    fsGroup: 1000
+`),
+		Entry("with an agent that adds ALL", `
+global:
+  openshift: true
+spire-agent:
+  securityContext:
+    capabilities:
+      add: [ALL]
+`),
 	)
 })
