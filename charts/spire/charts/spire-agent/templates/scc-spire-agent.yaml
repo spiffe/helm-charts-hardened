@@ -18,14 +18,12 @@
 {{-   range $sc := list (dig "securityContext" dict $cfg) (dig "dynamicRegistration" "securityContext" dict $cfg) }}
 {{-     $allowedCapabilities = concat $allowedCapabilities (dig "capabilities" "add" (list) $sc) }}
 {{-   end }}
-{{-   range $c := concat (dig "initContainers" (list) $cfg) (dig "extraContainers" (list) $cfg) }}
-{{-     $allowedCapabilities = concat $allowedCapabilities (dig "securityContext" "capabilities" "add" (list) $c) }}
-{{-   end }}
 {{- /* fsgroupfix runs chown as root, and injected containers may rely on the runtime's default capabilities */}}
 {{-   if gt (int (dig "podSecurityContext" "fsGroup" 0 $cfg)) 0 }}
 {{-     $needsCapabilities = true }}
 {{-   end }}
 {{-   range $c := concat (dig "initContainers" (list) $cfg) (dig "extraContainers" (list) $cfg) }}
+{{-     $allowedCapabilities = concat $allowedCapabilities (dig "securityContext" "capabilities" "add" (list) $c) }}
 {{-     if not (has "ALL" (dig "securityContext" "capabilities" "drop" (list) $c)) }}
 {{-       $needsCapabilities = true }}
 {{-     end }}
@@ -51,13 +49,16 @@
 {{-   end }}
 {{- end }}
 {{- $escalates = or $escalates $privileged }}
-{{- /* scc.dropAllCapabilities overrides the detection above: false never drops, and true drops even when the chart
-       can't tell, so a container keeps only the capabilities it adds.
-       A privileged container has every capability anyway, so neither drops for it.
-       All agent profiles share this SCC, so only the main values set it */}}
+{{- /* scc.dropAllCapabilities overrides the detection above: false never drops, true always drops ALL, so a container
+       keeps only the capabilities it adds. All agent profiles share this SCC, so only the main values set it */}}
 {{- $mode := .Values.scc.dropAllCapabilities | toString }}
 {{- if not (has $mode (list "auto" "true" "false")) }}
 {{-   fail (printf "spire-agent.scc.dropAllCapabilities must be auto, true or false, not %q" $mode) }}
+{{- end }}
+{{- if eq $mode "false" }}
+{{-   $needsCapabilities = true }}
+{{- else if eq $mode "true" }}
+{{-   $needsCapabilities = false }}
 {{- end }}
 {{- /* OpenShift rejects an SCC that both allows and requires dropping a capability, so adding ALL drops nothing.
        The runtime reads ALL in any case, and would apply the required drop after the add */}}
@@ -70,7 +71,8 @@
 {{- if and (eq $mode "true") $addsAll (not $privileged) }}
 {{-   fail "spire-agent.scc.dropAllCapabilities true can't drop ALL while a container adds ALL: add only the capabilities it needs, or use auto" }}
 {{- end }}
-{{- $dropAll := and (ne $mode "false") (not $privileged) (not $addsAll) (or (eq $mode "true") (not $needsCapabilities)) }}
+{{- /* a privileged container has every capability anyway, so no mode drops for it */}}
+{{- $needsCapabilities = or $needsCapabilities $privileged $addsAll }}
 {{- $hostPorts := false }}
 {{- range $cfg := $cfgs }}
 {{-   range $c := concat (dig "initContainers" (list) $cfg) (dig "extraContainers" (list) $cfg) }}
@@ -140,11 +142,11 @@ fsGroup:
   type: RunAsAny
 groups: []
 priority: null
-{{- if $dropAll }}
+{{- if $needsCapabilities }}
+requiredDropCapabilities: null
+{{- else }}
 requiredDropCapabilities:
   - ALL
-{{- else }}
-requiredDropCapabilities: null
 {{- end }}
 seccompProfiles:
 {{- range $seccomp | uniq }}

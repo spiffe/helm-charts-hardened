@@ -317,34 +317,31 @@ jobs:
 
       - name: Test scc.dropAllCapabilities auto, true and false
         run: |
-          # The SCC is checked when a pod is created, so recreate the agent after every upgrade, and wait for it to be
-          # ready: its readiness probe hits the health port, so a ready agent could bind it.
-          agent=(-n spire-mgmt -l app.kubernetes.io/name=agent,app.kubernetes.io/instance=spire)
+          # OpenShift checks the SCC when it creates a pod, and Helm applies the SCC after the DaemonSet, so restart the
+          # agent after every upgrade. A faster readiness probe keeps each restart short.
+          busybox_image=$(kubectl get pod -n spire-mgmt spire-spiffe-oidc-discovery-provider-test-keys -o jsonpath='{.spec.initContainers[0].image}')
           upgrade() {
-            helm upgrade spire charts/spire -n spire-mgmt --reuse-values "$@" --wait --timeout 10m
-            kubectl delete pod "${agent[@]}" --wait
+            helm upgrade spire charts/spire -n spire-mgmt --reuse-values "$@"
+            kubectl rollout restart -n spire-mgmt ds/spire-agent
           }
+          # Waits for the agent to be ready, which needs it to bind the health port, and checks it was admitted under the agent SCC.
           ready() {
-            for _ in $(seq 30); do kubectl get pod "${agent[@]}" -o name | grep -q . && break; sleep 2; done
-            kubectl wait pod "${agent[@]}" --for=condition=Ready --timeout "${1:-5m}"
+            kubectl rollout status -n spire-mgmt ds/spire-agent --timeout 5m
+            test "$(kubectl get pod -n spire-mgmt -l app.kubernetes.io/name=agent,app.kubernetes.io/instance=spire \
+              -o jsonpath='{range .items[*]}{.metadata.annotations.openshift\.io/scc}{"\n"}{end}' | sort -u)" = spire-agent
           }
-          # Prints the SCC's required drops and allowed capabilities, e.g. "ALL|NET_BIND_SERVICE".
+          # Prints the SCC's required drops and allowed capabilities, e.g. "ALL|CHOWN NET_BIND_SERVICE".
           scc() {
             kubectl get scc spire-agent -o go-template='{{range .requiredDropCapabilities}}{{.}}{{end}}|{{range .allowedCapabilities}}{{.}} {{end}}' | sed 's/ $//'
           }
-          # Prints the agent process's effective capabilities, as /proc/<pid>/status shows them.
+          # Prints the effective capabilities of the agent pod's container named $1 (spire-agent by default).
           capeff() {
-            ${SSH} "sudo podman exec microshift-okd-1 sh -c 'pid=\$(crictl inspect -o go-template --template \"{{.info.pid}}\" \$(crictl ps -q --state Running --name \"^spire-agent\$\" | head -1)); grep ^CapEff: /proc/\$pid/status'" | awk '{print $2}'
-          }
-          # Checks that the agent pod was admitted under the agent SCC.
-          admitted() {
-            kubectl get pod "${agent[@]}" -o jsonpath='{.items[0].metadata.annotations.openshift\.io/scc}' | grep -x spire-agent
+            ${SSH} "sudo podman exec microshift-okd-1 sh -c 'pid=\$(crictl inspect -o go-template --template \"{{.info.pid}}\" \$(crictl ps -q --state Running --name \"^${1:-spire-agent}\$\" | head -1)); grep ^CapEff: /proc/\$pid/status'" | awk '{print $2}'
           }
 
           # auto with the default values: the SCC drops ALL, and the agent runs with no capabilities.
-          upgrade --set spire-agent.scc.dropAllCapabilities=auto
+          upgrade --set spire-agent.readinessProbe.initialDelaySeconds=1,spire-agent.readinessProbe.periodSeconds=2
           ready
-          admitted
           test "$(scc)" = "ALL|"
           test "$(capeff)" = 0000000000000000
 
@@ -352,31 +349,34 @@ jobs:
           # keeps the runtime's default capabilities.
           upgrade --set spire-agent.healthChecks.port=1000
           ready
-          admitted
           test "$(scc)" = "|"
-          test "$(capeff)" != 0000000000000000
+          defaults=$(capeff)
+          test "$defaults" != 0000000000000000
 
-          # true with the health port below 1024 and no capability added: the SCC drops ALL, so the agent can't bind it.
+          # true with the health port below 1024 and no capability added: the SCC drops ALL, so the agent has none and
+          # can't bind the port.
           upgrade --set spire-agent.scc.dropAllCapabilities=true
-          if ready 2m; then echo "the agent bound a port below 1024 without NET_BIND_SERVICE"; exit 1; fi
           test "$(scc)" = "ALL|"
-          { kubectl logs -n spire-mgmt ds/spire-agent -c spire-agent; kubectl logs -n spire-mgmt ds/spire-agent -c spire-agent --previous; } 2>/dev/null \
-            | grep -i 'permission denied'
+          for _ in $(seq 60); do
+            kubectl logs -n spire-mgmt ds/spire-agent -c spire-agent 2>/dev/null | grep -q 'bind: permission denied' && break
+            sleep 2
+          done
+          kubectl logs -n spire-mgmt ds/spire-agent -c spire-agent | grep 'bind: permission denied'
+          test "$(capeff)" = 0000000000000000
 
-          # true with the agent adding NET_BIND_SERVICE: the SCC allows it, and it is the agent's only capability.
-          upgrade --set 'spire-agent.securityContext.capabilities.add[0]=NET_BIND_SERVICE'
+          # true with the agent adding NET_BIND_SERVICE and a sidecar adding CHOWN: the SCC allows both, and each
+          # container keeps only the one it adds.
+          upgrade --set 'spire-agent.securityContext.capabilities.add[0]=NET_BIND_SERVICE' --set-json "spire-agent.extraContainers=[{\"name\":\"sidecar\",\"image\":\"${busybox_image}\",\"command\":[\"sleep\",\"3600\"],\"securityContext\":{\"capabilities\":{\"add\":[\"CHOWN\"]}}}]"
           ready
-          admitted
-          test "$(scc)" = "ALL|NET_BIND_SERVICE"
+          test "$(scc)" = "ALL|CHOWN NET_BIND_SERVICE"
           test "$(capeff)" = 0000000000000400
+          test "$(capeff sidecar)" = 0000000000000001
 
-          # false: the SCC drops nothing, and allows what the agent adds.
+          # false: the SCC drops nothing but still allows what the containers add, and the agent keeps the runtime's defaults.
           upgrade --set spire-agent.scc.dropAllCapabilities=false
           ready
-          admitted
-          test "$(scc)" = "|NET_BIND_SERVICE"
-          test "$(capeff)" != 0000000000000400
-          test "$(capeff)" != 0000000000000000
+          test "$(scc)" = "|CHOWN NET_BIND_SERVICE"
+          test "$(capeff)" = "$defaults"
           helm test spire -n spire-mgmt
 
       - name: Show cluster state
