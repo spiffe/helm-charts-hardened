@@ -80,6 +80,9 @@ securityContext: {}
   # runAsNonRoot: true
   # runAsUser: 1000
 
+## @param runtimeClassName RuntimeClass for the Pod. Empty uses the default runtime.
+runtimeClassName: ""
+
 ## @param priorityClassName Priority class assigned to statefulset pods. Can be auto set with global.recommendations.priorityClassName.
 priorityClassName: ""
 
