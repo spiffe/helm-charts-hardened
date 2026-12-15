@@ -1550,8 +1550,7 @@ spiffe-csi-driver:
 	})
 	Describe("global.spire.recommendations.openshiftRestrictedServerNamespace", func() {
 		nsTmpl := "spire/templates/namespaces.yaml"
-		sccTmpl := "spire/charts/spiffe-oidc-discovery-provider/templates/scc-spire-oidc-discovery-provider.yaml"
-		It("enforces restricted PSA and omits the OIDC SCC on vanilla Kubernetes", func() {
+		It("enforces restricted PSA on vanilla Kubernetes", func() {
 			objs, err := ValueStringRender(chart, `
 global:
   spire:
@@ -1565,9 +1564,8 @@ global:
 			Expect(err).Should(Succeed())
 			Expect(objs[nsTmpl]).Should(ContainSubstring("pod-security.kubernetes.io/enforce: restricted"))
 			Expect(objs[nsTmpl]).ShouldNot(ContainSubstring("security.openshift.io/scc.podSecurityLabelSync"))
-			Expect(objs[sccTmpl]).ShouldNot(ContainSubstring("kind: SecurityContextConstraints"))
 		})
-		It("defaults to privileged PSA and renders the OIDC SCC on OpenShift when OIDC is enabled", func() {
+		It("defaults to privileged PSA on OpenShift when OIDC is enabled", func() {
 			objs, err := ValueStringRender(chart, `
 global:
   openshift: true
@@ -1582,9 +1580,8 @@ global:
 			Expect(err).Should(Succeed())
 			Expect(objs[nsTmpl]).Should(ContainSubstring("pod-security.kubernetes.io/enforce: privileged"))
 			Expect(objs[nsTmpl]).Should(ContainSubstring(`security.openshift.io/scc.podSecurityLabelSync: "false"`))
-			Expect(objs[sccTmpl]).Should(ContainSubstring("kind: SecurityContextConstraints"))
 		})
-		It("enforces restricted PSA and omits the OIDC SCC on OpenShift when opted in", func() {
+		It("enforces restricted PSA on OpenShift when opted in", func() {
 			objs, err := ValueStringRender(chart, `
 global:
   openshift: true
@@ -1600,7 +1597,6 @@ global:
 			Expect(err).Should(Succeed())
 			Expect(objs[nsTmpl]).Should(ContainSubstring("pod-security.kubernetes.io/enforce: restricted"))
 			Expect(objs[nsTmpl]).Should(ContainSubstring(`security.openshift.io/scc.podSecurityLabelSync: "false"`))
-			Expect(objs[sccTmpl]).ShouldNot(ContainSubstring("kind: SecurityContextConstraints"))
 		})
 		It("keeps restricted PSA on OpenShift when no CSI-mounting server workloads are enabled", func() {
 			objs, err := ValueStringRender(chart, `

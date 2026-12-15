@@ -388,7 +388,10 @@ jobs:
             --set global.openshift=true \
             --set global.spire.recommendations.enabled=true \
             --set global.spire.recommendations.strictMode=false \
-            --set global.spire.namespaces.create=true
+            --set global.spire.namespaces.create=true \
+            --wait --timeout 10m
+          test "$(kubectl get pod -n spire-server -l app.kubernetes.io/name=spiffe-oidc-discovery-provider \
+            -o jsonpath='{range .items[*]}{.metadata.annotations.openshift\.io/scc}{"\n"}{end}' | sort -u)" = restricted-v2
 
       - name: Show cluster state
         if: failure()
