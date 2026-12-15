@@ -10,6 +10,11 @@
 {{-     $labels = mergeOverwrite $labels (include "spire-lib.namespace.default_server_labels" . | fromYaml) }}
 {{-     if (dig "openshift" false .Values.global) }}
 {{-       $_ := set $labels "security.openshift.io/scc.podSecurityLabelSync" "false" }}
+{{-       $values := .Values.AsMap }}
+{{-       $csiServerWorkloadEnabled := or (dig "spiffe-oidc-discovery-provider" "enabled" false $values) (dig "upstream" "enabled" false $values) (dig "spire-identity-exchange" "enabled" false $values) (dig "tags" "nestedRoot" false $values) (dig "tags" "nestedChildFull" false $values) (dig "tags" "nestedChildSecurity" false $values) (dig "tags" "haAgentCommon" false $values) }}
+{{-       if and (not (dig "spire" "recommendations" "openshiftRestrictedServerNamespace" false .Values.global)) $csiServerWorkloadEnabled }}
+{{-         $_ := set $labels "pod-security.kubernetes.io/enforce" "privileged" }}
+{{-       end }}
 {{-     end }}
 {{-   end }}
 {{-   $labels = mergeOverwrite $labels .Values.global.spire.namespaces.server.labels }}

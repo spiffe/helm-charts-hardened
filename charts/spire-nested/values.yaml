@@ -28,6 +28,7 @@ global:
     ## @param global.spire.recommendations.enabled Use recommended settings for production deployments. Default is off.
     ## @param global.spire.recommendations.namespaceLayout Set to true to use recommended values for installing across namespaces
     ## @param global.spire.recommendations.namespacePSS When chart namespace creation is enabled, label them with preffered Pod Security Standard labels
+    ## @param global.spire.recommendations.openshiftRestrictedServerNamespace Opt in to enforcing the restricted Pod Security Standard on the spire-server namespace and omitting the privileged OIDC SCC on OpenShift. Requires CSIDriver objects to be applied before server workloads (e.g. via ArgoCD sync waves or a Helm/Flux version that orders CSIDriver early).
     ## @param global.spire.recommendations.priorityClassName Set to true to use recommended values for Pod Priority Class Names
     ## @param global.spire.recommendations.strictMode Check values, such as trustDomain, are overridden with a suitable value for production.
     ## @param global.spire.recommendations.securityContexts Set to true to use recommended values for Pod and Container Security Contexts
@@ -36,6 +37,7 @@ global:
       enabled: false
       namespaceLayout: true
       namespacePSS: true
+      openshiftRestrictedServerNamespace: false
       priorityClassName: true
       strictMode: true
       securityContexts: true
