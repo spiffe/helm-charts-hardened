@@ -1548,7 +1548,7 @@ spiffe-csi-driver:
 			Expect(objs[csiTmpl]).ShouldNot(ContainSubstring("argocd.argoproj.io/sync-wave"))
 		})
 	})
-	Describe("global.spire.recommendations.openshiftRestrictedServerNamespace", func() {
+	Describe("spire-server namespace PSA on OpenShift", func() {
 		nsTmpl := "spire/templates/namespaces.yaml"
 		It("enforces restricted PSA on vanilla Kubernetes", func() {
 			objs, err := ValueStringRender(chart, `
@@ -1579,23 +1579,6 @@ global:
 `)
 			Expect(err).Should(Succeed())
 			Expect(objs[nsTmpl]).Should(ContainSubstring("pod-security.kubernetes.io/enforce: privileged"))
-			Expect(objs[nsTmpl]).Should(ContainSubstring(`security.openshift.io/scc.podSecurityLabelSync: "false"`))
-		})
-		It("enforces restricted PSA on OpenShift when opted in", func() {
-			objs, err := ValueStringRender(chart, `
-global:
-  openshift: true
-  spire:
-    recommendations:
-      enabled: true
-      strictMode: false
-      openshiftRestrictedServerNamespace: true
-    namespaces:
-      server:
-        create: true
-`)
-			Expect(err).Should(Succeed())
-			Expect(objs[nsTmpl]).Should(ContainSubstring("pod-security.kubernetes.io/enforce: restricted"))
 			Expect(objs[nsTmpl]).Should(ContainSubstring(`security.openshift.io/scc.podSecurityLabelSync: "false"`))
 		})
 		It("keeps restricted PSA on OpenShift when no CSI-mounting server workloads are enabled", func() {
