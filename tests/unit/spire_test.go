@@ -107,6 +107,23 @@ func ValueStringRender(chart *helmchart.Chart, values string) (map[string]string
 	return objs, err
 }
 
+func renderedServerPlugin(objs map[string]string, kind, name string) map[string]any {
+	var configMap struct {
+		Data map[string]string `json:"data"`
+	}
+	rendered := objs["spire/charts/spire-server/templates/configmap.yaml"]
+	Expect(yamlutil.NewYAMLOrJSONDecoder(strings.NewReader(rendered), 4096).Decode(&configMap)).Should(Succeed())
+	var config map[string]any
+	Expect(json.Unmarshal([]byte(configMap.Data["server.conf"]), &config)).Should(Succeed())
+	for _, p := range config["plugins"].(map[string]any)[kind].([]any) {
+		if data, ok := p.(map[string]any)[name]; ok {
+			return data.(map[string]any)["plugin_data"].(map[string]any)
+		}
+	}
+	Fail(fmt.Sprintf("plugin %s %s not found", kind, name))
+	return nil
+}
+
 var _ = Describe("Spire", func() {
 	chart, err := helmloader.Load("../../charts/spire")
 	Expect(err).Should(Succeed())
@@ -454,6 +471,149 @@ spire-agent:
           mode: bogus
 `)
 			Expect(err).Should(MatchError(ContainSubstring("registryAuth.mode")))
+		})
+	})
+	Describe("spire-server.nodeAttestor.x509POP.hashAlgorithm", func() {
+		It("sets the x509pop hash algorithm", func() {
+			objs, err := ValueStringRender(chart, `
+spire-server:
+  nodeAttestor:
+    x509POP:
+      enabled: true
+      hashAlgorithm: sha384
+`)
+			Expect(err).Should(Succeed())
+			Expect(renderedServerPlugin(objs, "NodeAttestor", "x509pop")).Should(HaveKeyWithValue("hash_algorithm", "sha384"))
+		})
+		It("rejects an unknown x509pop hash algorithm", func() {
+			_, err := ValueStringRender(chart, `
+spire-server:
+  nodeAttestor:
+    x509POP:
+      enabled: true
+      hashAlgorithm: SHA384
+`)
+			Expect(err).Should(MatchError(ContainSubstring("hashAlgorithm must be sha256 or sha384")))
+		})
+	})
+	Describe("spire-server.nodeAttestor.awsIID.partitions", func() {
+		It("renders aws_iid partitions", func() {
+			objs, err := ValueStringRender(chart, `
+spire-server:
+  nodeAttestor:
+    awsIID:
+      enabled: true
+      partitions:
+        aws:
+          assumeRole: delegate
+        aws-us-gov: {}
+`)
+			Expect(err).Should(Succeed())
+			data := renderedServerPlugin(objs, "NodeAttestor", "aws_iid")
+			Expect(data).ShouldNot(HaveKey("assume_role"))
+			Expect(data["partitions"]).Should(Equal(map[string]any{
+				"aws":        map[string]any{"assume_role": "delegate"},
+				"aws-us-gov": map[string]any{},
+			}))
+		})
+		It("renders the aws_iid partition", func() {
+			objs, err := ValueStringRender(chart, `
+spire-server:
+  nodeAttestor:
+    awsIID:
+      enabled: true
+      partition: aws-us-gov
+`)
+			Expect(err).Should(Succeed())
+			data := renderedServerPlugin(objs, "NodeAttestor", "aws_iid")
+			Expect(data).Should(HaveKeyWithValue("partition", "aws-us-gov"))
+		})
+		It("rejects aws_iid partitions combined with top level credentials", func() {
+			_, err := ValueStringRender(chart, `
+spire-server:
+  nodeAttestor:
+    awsIID:
+      enabled: true
+      assumeRole: delegate
+      partitions:
+        aws: {}
+`)
+			Expect(err).Should(MatchError(ContainSubstring("partitions cannot be combined")))
+		})
+		It("rejects an unknown aws_iid partition", func() {
+			_, err := ValueStringRender(chart, `
+spire-server:
+  nodeAttestor:
+    awsIID:
+      enabled: true
+      partitions:
+        aws-moon: {}
+`)
+			Expect(err).Should(MatchError(ContainSubstring("partitions keys must be")))
+		})
+	})
+	Describe("spire-server.bundlePublisher.k8sClusterTrustBundle", func() {
+		It("publishes the bundle to a ClusterTrustBundle", func() {
+			objs, err := ValueStringRender(chart, `
+spire-server:
+  bundlePublisher:
+    k8sClusterTrustBundle:
+      enabled: true
+      signerName: example.org/spire
+`)
+			Expect(err).Should(Succeed())
+			data := renderedServerPlugin(objs, "BundlePublisher", "k8s_clustertrustbundle")
+			Expect(data["clusters"]).Should(Equal([]any{map[string]any{
+				"chart-internal": map[string]any{
+					"cluster_trust_bundle_name": "example.org:spire:bundle",
+					"signer_name":               "example.org/spire",
+				},
+			}}))
+			roles := objs["spire/charts/spire-server/templates/roles.yaml"]
+			Expect(roles).Should(ContainSubstring(`resourceNames: ["example.org:spire:bundle"]`))
+			Expect(roles).Should(ContainSubstring(`resourceNames: ["example.org/spire"]`))
+			Expect(roles).Should(ContainSubstring("attest"))
+		})
+		It("names the ClusterTrustBundle after the trust domain without a signer", func() {
+			objs, err := ValueStringRender(chart, `
+spire-server:
+  bundlePublisher:
+    k8sClusterTrustBundle:
+      enabled: true
+`)
+			Expect(err).Should(Succeed())
+			data := renderedServerPlugin(objs, "BundlePublisher", "k8s_clustertrustbundle")
+			Expect(data["clusters"]).Should(Equal([]any{map[string]any{
+				"chart-internal": map[string]any{"cluster_trust_bundle_name": "example.org"},
+			}}))
+			Expect(objs["spire/charts/spire-server/templates/roles.yaml"]).ShouldNot(ContainSubstring("signers"))
+		})
+		It("rejects a ClusterTrustBundle name without the signer prefix", func() {
+			_, err := ValueStringRender(chart, `
+spire-server:
+  bundlePublisher:
+    k8sClusterTrustBundle:
+      enabled: true
+      name: bundle
+      signerName: example.org/spire
+`)
+			Expect(err).Should(MatchError(ContainSubstring("must start with")))
+		})
+	})
+	Describe("spire-server.bundlePublisher.externalK8sConfigMap.format", func() {
+		It("names an oidc_jwks external bundle key bundle.jwks", func() {
+			objs, err := ValueStringRender(chart, `
+spire-server:
+  kubeConfigs:
+    other:
+      kubeConfigBase64: e30=
+  bundlePublisher:
+    externalK8sConfigMap:
+      defaults:
+        format: oidc_jwks
+`)
+			Expect(err).Should(Succeed())
+			Expect(objs["spire/charts/spire-server/templates/configmap.yaml"]).Should(ContainSubstring(`bundle.jwks`))
 		})
 	})
 	Describe("spire-agent.workloadAttestors.k8s.kubeletFineGrainedAuthz", func() {
