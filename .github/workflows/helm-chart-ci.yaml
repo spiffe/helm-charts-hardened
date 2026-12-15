@@ -379,6 +379,17 @@ jobs:
           test "$(capeff)" = "$defaults"
           helm test spire -n spire-mgmt
 
+      - name: Test single-pass helm install with chart-managed namespaces
+        run: |
+          helm uninstall spire -n spire-mgmt --wait
+          kubectl delete csidriver csi.spiffe.io --ignore-not-found
+          ! kubectl get csidriver csi.spiffe.io
+          helm install spire charts/spire -n spire-mgmt \
+            --set global.openshift=true \
+            --set global.spire.recommendations.enabled=true \
+            --set global.spire.recommendations.strictMode=false \
+            --set global.spire.namespaces.create=true
+
       - name: Show cluster state
         if: failure()
         run: |
