@@ -65,6 +65,29 @@ Allow the release namespace to be overridden for multi-namespace deployments in 
   {{- end -}}
 {{- end -}}
 
+{{- define "spire-server.cluster-trust-bundle-name" -}}
+{{- $ctb := .Values.bundlePublisher.k8sClusterTrustBundle }}
+{{- $prefix := "" }}
+{{- with $ctb.signerName }}
+{{-   $prefix = printf "%s:" (replace "/" ":" .) }}
+{{- end }}
+{{- $name := $ctb.name }}
+{{- if not $name }}
+{{-   if $prefix }}
+{{-     $name = printf "%sbundle" $prefix }}
+{{-   else }}
+{{-     $name = include "spire-lib.trust-domain" . }}
+{{-   end }}
+{{- end }}
+{{- if and $prefix (not (hasPrefix $prefix $name)) }}
+{{-   fail (printf "bundlePublisher.k8sClusterTrustBundle.name must start with %q when signerName is set, got: %s" $prefix $name) }}
+{{- end }}
+{{- if and (not $prefix) (contains ":" $name) }}
+{{-   fail (printf "bundlePublisher.k8sClusterTrustBundle.name must not contain ':' without a signerName, got: %s" $name) }}
+{{- end }}
+{{- $name }}
+{{- end }}
+
 {{- define "spire-server.bundle-namespace-bundlepublisher" -}}
   {{- if .Values.bundlePublisher.k8sConfigMap.namespace }}
     {{- .Values.bundlePublisher.k8sConfigMap.namespace }}
