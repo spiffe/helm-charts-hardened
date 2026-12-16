@@ -59,19 +59,30 @@
 {{- if hasKey .Values.dataStore.sql "plugin_data" }}
 {{-   fail "The plugin_data setting to the sql data store is no longer supported." }}
 {{- end }}
-{{- $certPathDatabaseType := or (eq .Values.dataStore.sql.databaseType "mysql") (eq .Values.dataStore.sql.databaseType "aws_mysql") (eq .Values.dataStore.sql.databaseType "postgres") (eq .Values.dataStore.sql.databaseType "aws_postgres") }}
+{{- $certPathDatabaseType := or (eq .Values.dataStore.sql.databaseType "mysql") (eq .Values.dataStore.sql.databaseType "aws_mysql") (eq (include "spire-server.datastore-is-postgres" .) "true") }}
 {{- if not $certPathDatabaseType }}
 {{-   if ne .Values.dataStore.sql.rootCAPath "" }}
-{{-     fail "rootCAPath can only be set with database type mysql, aws_mysql, postgres or aws_postgres." }}
+{{-     fail "rootCAPath can only be set with database type mysql, aws_mysql, postgres, aws_postgres or azure_postgres." }}
 {{-   end }}
 {{-   if ne .Values.dataStore.sql.clientCertPath "" }}
-{{-     fail "clientCertPath can only be set with database type mysql, aws_mysql, postgres or aws_postgres." }}
+{{-     fail "clientCertPath can only be set with database type mysql, aws_mysql, postgres, aws_postgres or azure_postgres." }}
 {{-   end }}
 {{-   if ne .Values.dataStore.sql.clientKeyPath "" }}
-{{-     fail "clientKeyPath can only be set with database type mysql, aws_mysql, postgres or aws_postgres." }}
+{{-     fail "clientKeyPath can only be set with database type mysql, aws_mysql, postgres, aws_postgres or azure_postgres." }}
 {{-   end }}
 {{- end }}
-{{- if and (or (eq .Values.dataStore.sql.databaseType "postgres") (eq .Values.dataStore.sql.databaseType "aws_postgres")) (ne .Values.dataStore.sql.password "") (ne .Values.dataStore.sql.clientCertPath "") }}
+{{- if eq .Values.dataStore.sql.databaseType "azure_postgres" }}
+{{-   if or (ne .Values.dataStore.sql.password "") .Values.dataStore.sql.externalSecret.enabled (and .Values.dataStore.sql.readOnly.enabled (or (ne .Values.dataStore.sql.readOnly.password "") .Values.dataStore.sql.readOnly.externalSecret.enabled)) }}
+{{-     fail "azure_postgres authenticates with a Microsoft Entra ID token; leave dataStore.sql.password and readOnly.password empty and externalSecret disabled." }}
+{{-   end }}
+{{-   if not (has .Values.dataStore.sql.azure.authType (list "workload_identity" "system_managed_identity" "user_managed_identity")) }}
+{{-     fail "dataStore.sql.azure.authType must be workload_identity, system_managed_identity or user_managed_identity." }}
+{{-   end }}
+{{-   if and (eq .Values.dataStore.sql.azure.authType "user_managed_identity") (eq .Values.dataStore.sql.azure.clientID "") (eq .Values.dataStore.sql.azure.managedIdentityResourceID "") }}
+{{-     fail "dataStore.sql.azure.authType user_managed_identity needs clientID or managedIdentityResourceID." }}
+{{-   end }}
+{{- end }}
+{{- if and (eq (include "spire-server.datastore-is-postgres" .) "true") (ne .Values.dataStore.sql.password "") (ne .Values.dataStore.sql.clientCertPath "") }}
 {{-   fail "dataStore.sql.password and dataStore.sql.clientCertPath are mutually exclusive for postgres; use one authentication method." }}
 {{- end }}
 {{- $pluginsToLoad := include "spire-lib.extract_custom_plugin_images" . | fromYamlArray }}

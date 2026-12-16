@@ -2097,6 +2097,78 @@ spire-server:
 			Expect(serverResource).Should(ContainSubstring("name: my-ro-db-secret"))
 		})
 	})
+	Describe("spire-server.dataStore.sql.azure_postgres", func() {
+		It("renders the Entra ID datastore type with workload identity and no password", func() {
+			objs, err := ValueStringRender(chart, `
+spire-server:
+  dataStore:
+    sql:
+      databaseType: azure_postgres
+      host: spire.postgres.database.azure.com
+      username: spire-server
+      options:
+        - sslmode: verify-full
+      rootCAPath: /run/spire/db-ca/ca.pem
+`)
+			Expect(err).Should(Succeed())
+			configMap := objs["spire/charts/spire-server/templates/configmap.yaml"]
+			Expect(configMap).Should(ContainSubstring(`"azure_postgres"`))
+			Expect(configMap).Should(ContainSubstring(`"auth_type": "workload_identity"`))
+			Expect(configMap).Should(ContainSubstring("host=spire.postgres.database.azure.com port=5432 sslmode=verify-full sslrootcert=/run/spire/db-ca/ca.pem"))
+			Expect(configMap).ShouldNot(ContainSubstring("password="))
+			Expect(objs["spire/charts/spire-server/templates/secret.yaml"]).
+				ShouldNot(ContainSubstring("kind: Secret"))
+			Expect(objs["spire/charts/spire-server/templates/server-resource.yaml"]).
+				ShouldNot(ContainSubstring("name: DBPW"))
+		})
+
+		It("passes the client ID for a user-assigned managed identity", func() {
+			objs, err := ValueStringRender(chart, `
+spire-server:
+  dataStore:
+    sql:
+      databaseType: azure_postgres
+      host: spire.postgres.database.azure.com
+      username: spire-server
+      azure:
+        authType: user_managed_identity
+        clientID: 11111111-1111-1111-1111-111111111111
+`)
+			Expect(err).Should(Succeed())
+			configMap := objs["spire/charts/spire-server/templates/configmap.yaml"]
+			Expect(configMap).Should(ContainSubstring(`"auth_type": "user_managed_identity"`))
+			Expect(configMap).Should(ContainSubstring(`"client_id": "11111111-1111-1111-1111-111111111111"`))
+		})
+
+		It("rejects a password", func() {
+			_, err := ValueStringRender(chart, `
+spire-server:
+  dataStore:
+    sql:
+      databaseType: azure_postgres
+      host: spire.postgres.database.azure.com
+      username: spire-server
+      password: hunter2
+`)
+			Expect(err).Should(HaveOccurred())
+			Expect(err.Error()).Should(ContainSubstring("azure_postgres authenticates with a Microsoft Entra ID token"))
+		})
+
+		It("rejects a user-assigned identity without a client or resource ID", func() {
+			_, err := ValueStringRender(chart, `
+spire-server:
+  dataStore:
+    sql:
+      databaseType: azure_postgres
+      host: spire.postgres.database.azure.com
+      username: spire-server
+      azure:
+        authType: user_managed_identity
+`)
+			Expect(err).Should(HaveOccurred())
+			Expect(err.Error()).Should(ContainSubstring("needs clientID or managedIdentityResourceID"))
+		})
+	})
 	Describe("spire-server.controllerManager metrics", func() {
 		configMapTmpl := "spire/charts/spire-server/templates/controller-manager-configmap.yaml"
 		It("disables metrics when prometheus is off", func() {

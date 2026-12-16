@@ -187,7 +187,7 @@ persistence:
 
 dataStore:
   sql:
-    ## @param dataStore.sql.databaseType Other supported databases are ["postgres", "mysql", "aws_postgresql", "aws_mysql", "gcp_mysql_sa_iam"]. Note: aws type databases are still experimental. gcp_mysql_sa_iam uses IAM authentication by default.
+    ## @param dataStore.sql.databaseType Other supported databases are ["postgres", "mysql", "aws_postgresql", "aws_mysql", "azure_postgres", "gcp_mysql_sa_iam"]. Note: aws type databases are still experimental. gcp_mysql_sa_iam uses IAM authentication by default. azure_postgres authenticates with a Microsoft Entra ID token (see dataStore.sql.azure).
     databaseType: sqlite3
     ## @param dataStore.sql.databaseName Only used when type != "sqlite3"
     databaseName: spire
@@ -197,7 +197,7 @@ dataStore:
     port: 0
     ## @param dataStore.sql.username Only used when type != "sqlite3"
     username: spire
-    ## @param dataStore.sql.password Only used when type != "sqlite3". For postgres/aws_postgres, leave empty to omit the password from the connection string (e.g. TLS client-certificate or IAM authentication).
+    ## @param dataStore.sql.password Only used when type != "sqlite3". Must be empty for azure_postgres. For postgres/aws_postgres, leave empty to omit the password from the connection string (e.g. TLS client-certificate or IAM authentication).
     password: ""
     ## @param dataStore.sql.file Data source file. Only used when type == "sqlite3" and inMemory is false
     file: "/run/spire/data/datastore.sqlite3"
@@ -205,6 +205,15 @@ dataStore:
     inMemory: false
     ## @param dataStore.sql.options [array] takes an array of objects of form {<key>: <value>} to use when building the database connection string
     options: []
+
+    ## Microsoft Entra ID authentication for azure_postgres. The Entra token is the password, so the connection string carries none.
+    azure:
+      ## @param dataStore.sql.azure.authType Entra ID credential to use with azure_postgres: workload_identity (AKS workload identity; the webhook injects tenant, client and token file), system_managed_identity or user_managed_identity
+      authType: workload_identity
+      ## @param dataStore.sql.azure.clientID Client ID of the user-assigned managed identity. Used with user_managed_identity
+      clientID: ""
+      ## @param dataStore.sql.azure.managedIdentityResourceID Resource ID of the user-assigned managed identity, an alternative to clientID. Used with user_managed_identity
+      managedIdentityResourceID: ""
 
     ## @param dataStore.sql.rootCAPath Path to Root CA bundle. Supports MySQL and postgres.
     rootCAPath: ""
