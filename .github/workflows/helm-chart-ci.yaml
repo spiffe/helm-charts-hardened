@@ -226,7 +226,7 @@ jobs:
 
     env:
       MICROSHIFT_VERSION: 4.22.0_202610071017_g0a516b4eb_4.22.0_okd_scos.ec.16
-      VM_IMAGE: https://cloud.centos.org/centos/10-stream/x86_64/images/CentOS-Stream-GenericCloud-10-latest.x86_64.qcow2
+      VM_IMAGE_REF: ghcr.io/spiffe/helm-charts-hardened-microshift-vm:latest
       KUBECONFIG: ${{ github.workspace }}/microshift.kubeconfig
       SSH: ssh -p 2222 -i vm/id_ed25519 -o StrictHostKeyChecking=no -o UserKnownHostsFile=/dev/null -o ConnectTimeout=5 cloud@localhost
 
@@ -239,6 +239,9 @@ jobs:
         with:
           version: ${{ env.HELM_VERSION }}
 
+      - name: Set up ORAS
+        uses: oras-project/setup-oras@v1
+
       - name: Start a CentOS Stream VM with SELinux enforcing
         run: |
           echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
@@ -248,8 +251,8 @@ jobs:
           sudo apt-get install -yq qemu-system-x86 qemu-utils cloud-image-utils
           mkdir vm
           ssh-keygen -q -t ed25519 -N '' -f vm/id_ed25519
-          curl -fsSL -o vm/disk.qcow2 "${VM_IMAGE}"
-          qemu-img resize vm/disk.qcow2 40G
+          oras pull "${VM_IMAGE_REF}" -o vm
+          qemu-img resize vm/microshift-vm.qcow2 40G
           cat > vm/user-data <<EOF
           #cloud-config
           hostname: microshift-vm
@@ -259,13 +262,10 @@ jobs:
               sudo: ALL=(ALL) NOPASSWD:ALL
               ssh_authorized_keys:
                 - $(cat vm/id_ed25519.pub)
-          packages: [podman, make, git, lvm2, jq]
-          runcmd:
-            - [sh, -c, "dnf install -y kernel-modules-extra-\$(uname -r) && modprobe xt_comment"]
           EOF
           cloud-localds vm/seed.img vm/user-data
           qemu-system-x86_64 -enable-kvm -cpu host -smp 3 -m 11264 -display none -daemonize \
-            -drive file=vm/disk.qcow2,if=virtio -drive file=vm/seed.img,if=virtio,format=raw \
+            -drive file=vm/microshift-vm.qcow2,if=virtio -drive file=vm/seed.img,if=virtio,format=raw \
             -nic user,model=virtio-net-pci,hostfwd=tcp::2222-:22,hostfwd=tcp::6443-:6443
           for _ in $(seq 60); do ${SSH} true && break; sleep 5; done
           ${SSH} cloud-init status --wait

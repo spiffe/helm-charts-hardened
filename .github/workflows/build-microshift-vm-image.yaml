@@ -1,0 +1,117 @@
+name: Build MicroShift VM image
+
+on:
+  schedule:
+    - cron: '0 6 * * 1'
+  workflow_dispatch:
+
+concurrency:
+  group: build-microshift-vm-image-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build-and-push:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+
+    permissions:
+      contents: read
+      packages: write
+
+    env:
+      BASE_VM_IMAGE: https://cloud.centos.org/centos/10-stream/x86_64/images/CentOS-Stream-GenericCloud-10-latest.x86_64.qcow2
+      IMAGE_NAME: helm-charts-hardened-microshift-vm
+      SSH: ssh -p 2222 -i vm/id_ed25519 -o StrictHostKeyChecking=no -o UserKnownHostsFile=/dev/null -o ConnectTimeout=5 cloud@localhost
+
+    steps:
+      - name: Set up ORAS
+        uses: oras-project/setup-oras@v1
+
+      - name: Build pre-baked CentOS Stream VM image
+        run: |
+          set -euo pipefail
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+          sudo apt-get update -q
+          sudo apt-get install -yq qemu-system-x86 qemu-utils cloud-image-utils
+
+          mkdir vm
+          ssh-keygen -q -t ed25519 -N '' -f vm/id_ed25519
+          curl -fsSL --retry 3 --retry-delay 5 -o vm/disk.qcow2 "${BASE_VM_IMAGE}"
+          qemu-img resize vm/disk.qcow2 20G
+
+          cat > vm/user-data <<EOF
+          #cloud-config
+          hostname: microshift-vm
+          fqdn: microshift-vm.example.internal
+          users:
+            - name: cloud
+              sudo: ALL=(ALL) NOPASSWD:ALL
+              ssh_authorized_keys:
+                - $(cat vm/id_ed25519.pub)
+          EOF
+          cloud-localds vm/seed.img vm/user-data
+
+          qemu-system-x86_64 -enable-kvm -cpu host -smp 3 -m 8192 -display none -daemonize \
+            -pidfile vm/qemu.pid \
+            -drive file=vm/disk.qcow2,if=virtio -drive file=vm/seed.img,if=virtio,format=raw \
+            -nic user,model=virtio-net-pci,hostfwd=tcp::2222-:22
+
+          for _ in $(seq 60); do ${SSH} true && break; sleep 5; done
+          timeout 5m ${SSH} cloud-init status --wait
+
+          # Install required packages over SSH with explicit timeouts and retries.
+          for attempt in 1 2 3; do
+            if timeout 15m ${SSH} 'sudo dnf install -y --setopt=timeout=30 --setopt=retries=3 podman make git lvm2 jq "kernel-modules-extra-$(uname -r)"'; then
+              break
+            fi
+            if [ "${attempt}" -eq 3 ]; then
+              echo "dnf install failed after 3 attempts"
+              exit 1
+            fi
+            sleep 10
+          done
+
+          ${SSH} <<'EOF' || true
+          set -euo pipefail
+          echo xt_comment | sudo tee /etc/modules-load.d/xt_comment.conf
+          sudo modprobe xt_comment
+          getenforce | grep -x Enforcing
+          lsmod | grep -w xt_comment
+          sudo dnf clean all
+          sudo rm -rf /var/cache/dnf /etc/ssh/ssh_host_* /home/cloud/.ssh/authorized_keys
+          sudo cloud-init clean --logs --seed
+          sudo sync
+          sudo poweroff
+          EOF
+
+          QEMU_PID=$(cat vm/qemu.pid)
+          for _ in $(seq 60); do
+            kill -0 "${QEMU_PID}" 2>/dev/null || break
+            sleep 2
+          done
+          if kill -0 "${QEMU_PID}" 2>/dev/null; then
+            echo "VM did not shut down cleanly"
+            exit 1
+          fi
+
+          qemu-img convert -O qcow2 -c vm/disk.qcow2 vm/microshift-vm.qcow2
+          ls -lh vm/microshift-vm.qcow2
+
+      - name: Push VM image to GHCR
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          set -euo pipefail
+          OWNER=$(echo "${{ github.repository_owner }}" | tr '[:upper:]' '[:lower:]')
+          DATE_TAG=$(date -u +%Y-%m-%d)
+          REF="ghcr.io/${OWNER}/${IMAGE_NAME}:latest,${DATE_TAG}"
+
+          echo "${GITHUB_TOKEN}" | oras login ghcr.io -u "${{ github.actor }}" --password-stdin
+          cd vm
+          oras push "${REF}" \
+            --artifact-type application/vnd.spiffe.microshift-vm.v1 \
+            --annotation "org.opencontainers.image.source=https://github.com/${{ github.repository }}" \
+            --annotation "org.opencontainers.image.description=Pre-baked CentOS Stream 10 VM image with SELinux enforcing for MicroShift CI" \
+            microshift-vm.qcow2:application/vnd.qemu.qcow2
