@@ -3,7 +3,7 @@ module github.com/spiffe/helm-charts/tests
 go 1.26.10
 
 require (
-	github.com/onsi/ginkgo/v2 v2.36.0
+	github.com/onsi/ginkgo/v2 v2.37.0
 	github.com/onsi/gomega v1.45.0
 	helm.sh/helm/v3 v3.22.2
 	k8s.io/api v0.37.4
