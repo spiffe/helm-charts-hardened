@@ -1548,6 +1548,113 @@ spiffe-csi-driver:
 			Expect(objs[csiTmpl]).ShouldNot(ContainSubstring("argocd.argoproj.io/sync-wave"))
 		})
 	})
+	Describe("spire-server namespace PSA on OpenShift", func() {
+		nsTmpl := "spire/templates/namespaces.yaml"
+		It("enforces restricted PSA on vanilla Kubernetes", func() {
+			objs, err := ValueStringRender(chart, `
+global:
+  spire:
+    recommendations:
+      enabled: true
+      strictMode: false
+    namespaces:
+      server:
+        create: true
+`)
+			Expect(err).Should(Succeed())
+			Expect(objs[nsTmpl]).Should(ContainSubstring("pod-security.kubernetes.io/enforce: restricted"))
+			Expect(objs[nsTmpl]).ShouldNot(ContainSubstring("security.openshift.io/scc.podSecurityLabelSync"))
+		})
+		It("defaults to privileged PSA on OpenShift when OIDC is enabled", func() {
+			objs, err := ValueStringRender(chart, `
+global:
+  openshift: true
+  spire:
+    recommendations:
+      enabled: true
+      strictMode: false
+    namespaces:
+      server:
+        create: true
+`)
+			Expect(err).Should(Succeed())
+			Expect(objs[nsTmpl]).Should(ContainSubstring("pod-security.kubernetes.io/enforce: privileged"))
+			Expect(objs[nsTmpl]).Should(ContainSubstring(`security.openshift.io/scc.podSecurityLabelSync: "false"`))
+		})
+		It("keeps restricted PSA on OpenShift when no CSI-mounting server workloads are enabled", func() {
+			objs, err := ValueStringRender(chart, `
+global:
+  openshift: true
+  spire:
+    recommendations:
+      enabled: true
+      strictMode: false
+    namespaces:
+      server:
+        create: true
+spiffe-oidc-discovery-provider:
+  enabled: false
+`)
+			Expect(err).Should(Succeed())
+			Expect(objs[nsTmpl]).Should(ContainSubstring("pod-security.kubernetes.io/enforce: restricted"))
+			Expect(objs[nsTmpl]).Should(ContainSubstring(`security.openshift.io/scc.podSecurityLabelSync: "false"`))
+		})
+		It("defaults to privileged PSA on OpenShift when upstream is enabled with OIDC disabled", func() {
+			objs, err := ValueStringRender(chart, `
+global:
+  openshift: true
+  spire:
+    recommendations:
+      enabled: true
+      strictMode: false
+    namespaces:
+      server:
+        create: true
+spiffe-oidc-discovery-provider:
+  enabled: false
+upstream:
+  enabled: true
+`)
+			Expect(err).Should(Succeed())
+			Expect(objs[nsTmpl]).Should(ContainSubstring("pod-security.kubernetes.io/enforce: privileged"))
+		})
+		It("defaults to privileged PSA on OpenShift when spire-identity-exchange is enabled with OIDC disabled", func() {
+			objs, err := ValueStringRender(chart, `
+global:
+  openshift: true
+  spire:
+    recommendations:
+      enabled: true
+      strictMode: false
+    namespaces:
+      server:
+        create: true
+spiffe-oidc-discovery-provider:
+  enabled: false
+spire-identity-exchange:
+  enabled: true
+`)
+			Expect(err).Should(Succeed())
+			Expect(objs[nsTmpl]).Should(ContainSubstring("pod-security.kubernetes.io/enforce: privileged"))
+		})
+		It("allows explicit server namespace label overrides to take precedence", func() {
+			objs, err := ValueStringRender(chart, `
+global:
+  openshift: true
+  spire:
+    recommendations:
+      enabled: true
+      strictMode: false
+    namespaces:
+      server:
+        create: true
+        labels:
+          pod-security.kubernetes.io/enforce: restricted
+`)
+			Expect(err).Should(Succeed())
+			Expect(objs[nsTmpl]).Should(ContainSubstring("pod-security.kubernetes.io/enforce: restricted"))
+		})
+	})
 	Describe("spire-server.externalServerSubject", func() {
 		It("binds the external server's downstream RBAC to a ServiceAccount subject", func() {
 			objs, err := ValueStringRender(chart, `
