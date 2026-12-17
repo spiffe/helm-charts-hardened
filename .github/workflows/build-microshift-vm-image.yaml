@@ -20,7 +20,8 @@ jobs:
 
     env:
       BASE_VM_IMAGE: https://cloud.centos.org/centos/10-stream/x86_64/images/CentOS-Stream-GenericCloud-10-latest.x86_64.qcow2
-      IMAGE_NAME: helm-charts-hardened-microshift-vm
+      MICROSHIFT_VERSION: 4.22.0_202610071017_g0a516b4eb_4.22.0_okd_scos.ec.16
+      IMAGE_NAME: helm-charts-hardened-microshift-test-vm
       SSH: ssh -p 2222 -i vm/id_ed25519 -o StrictHostKeyChecking=no -o UserKnownHostsFile=/dev/null -o ConnectTimeout=5 cloud@localhost
 
     steps:
@@ -39,7 +40,7 @@ jobs:
           mkdir vm
           ssh-keygen -q -t ed25519 -N '' -f vm/id_ed25519
           curl -fsSL --retry 3 --retry-delay 5 -o vm/disk.qcow2 "${BASE_VM_IMAGE}"
-          qemu-img resize vm/disk.qcow2 20G
+          qemu-img resize vm/disk.qcow2 30G
 
           cat > vm/user-data <<EOF
           #cloud-config
@@ -73,12 +74,23 @@ jobs:
             sleep 10
           done
 
-          ${SSH} <<'EOF' || true
-          set -euo pipefail
+          # Pre-clone MicroShift and pre-pull its container image into the VM's Podman store.
+          ${SSH} bash -euo pipefail -s -- "${MICROSHIFT_VERSION}" <<'EOF'
+          MICROSHIFT_VERSION="$1"
           echo xt_comment | sudo tee /etc/modules-load.d/xt_comment.conf
           sudo modprobe xt_comment
           getenforce | grep -x Enforcing
           lsmod | grep -w xt_comment
+          sudo git clone -q --depth 1 --branch "${MICROSHIFT_VERSION}" https://github.com/microshift-io/microshift /opt/microshift
+          echo "${MICROSHIFT_VERSION}" | sudo tee /opt/microshift/.version
+          sudo podman pull "ghcr.io/microshift-io/microshift:${MICROSHIFT_VERSION}"
+          sudo podman tag "ghcr.io/microshift-io/microshift:${MICROSHIFT_VERSION}" localhost/microshift-okd:latest
+          sudo mkdir -p /etc/containers/containers.conf.d
+          printf '[containers]\nvolumes = ["/run/spire:/run/spire"]\n' | sudo tee /etc/containers/containers.conf.d/spire.conf
+          EOF
+
+          ${SSH} <<'EOF' || true
+          set -euo pipefail
           sudo dnf clean all
           sudo rm -rf /var/cache/dnf /etc/ssh/ssh_host_* /home/cloud/.ssh/authorized_keys
           sudo cloud-init clean --logs --seed
