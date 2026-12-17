@@ -334,7 +334,7 @@ without a namespace get the release namespace.
 {{- end }}
 
 {{- define "spire-server.datastore-is-postgres" -}}
-{{- or (eq .Values.dataStore.sql.databaseType "postgres") (eq .Values.dataStore.sql.databaseType "aws_postgres") -}}
+{{- or (eq .Values.dataStore.sql.databaseType "postgres") (eq .Values.dataStore.sql.databaseType "aws_postgres") (eq .Values.dataStore.sql.databaseType "azure_postgres") -}}
 {{- end }}
 
 {{- define "spire-server.datastore-postgres-passwordless" -}}
@@ -392,9 +392,18 @@ without a namespace get the release namespace.
   {{-     $_ := set $config "ro_connection_string" (printf "%s:%s@tcp(%s:%d)/%s%s" .Values.dataStore.sql.readOnly.username $ropw .Values.dataStore.sql.readOnly.host $roPort .Values.dataStore.sql.readOnly.databaseName $roQuery) }}
   {{-   end }}
   {{- end }}
-{{- else if or (eq .Values.dataStore.sql.databaseType "postgres") (eq .Values.dataStore.sql.databaseType "aws_postgres") }}
+{{- else if eq (include "spire-server.datastore-is-postgres" .) "true" }}
   {{- if eq .Values.dataStore.sql.databaseType "postgres" }}
   {{-   $_ := set $config "database_type" "postgres" }}
+  {{- else if eq .Values.dataStore.sql.databaseType "azure_postgres" }}
+  {{-   $azure := dict "auth_type" .Values.dataStore.sql.azure.authType }}
+  {{-   if ne .Values.dataStore.sql.azure.clientID "" }}
+  {{-     $_ := set $azure "client_id" .Values.dataStore.sql.azure.clientID }}
+  {{-   end }}
+  {{-   if ne .Values.dataStore.sql.azure.managedIdentityResourceID "" }}
+  {{-     $_ := set $azure "managed_identity_resource_id" .Values.dataStore.sql.azure.managedIdentityResourceID }}
+  {{-   end }}
+  {{-   $_ := set $config "database_type" (list (dict "azure_postgres" $azure)) }}
   {{- else }}
   {{-   $_ := set $config "database_type" (list (dict "aws_postgres" (dict "region" .Values.dataStore.sql.region))) }}
   {{- end }}
