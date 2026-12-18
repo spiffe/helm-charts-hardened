@@ -578,6 +578,38 @@ spire-server:
 `)
 			Expect(err).Should(MatchError(ContainSubstring("signer prefix is added for you")))
 		})
+		It("accepts a signer with a dotted path", func() {
+			objs, err := ValueStringRender(chart, `
+spire-server:
+  bundlePublisher:
+    k8sClusterTrustBundle:
+      enabled: true
+      signerName: spire.example.org/spire-server.main
+`)
+			Expect(err).Should(Succeed())
+			Expect(bundleName(objs)).Should(Equal("spire.example.org:spire-server.main:spire-server-spire"))
+		})
+		It("rejects signer names Kubernetes does not accept", func() {
+			for _, signer := range []string{
+				"spire",                                // no '/'
+				"example.org/a/b",                      // more than one '/'
+				"example/spire",                        // single label domain
+				"Example.org/spire",                    // uppercase
+				"example.org/",                         // empty path
+				"example.org/Spire",                    // uppercase path
+				"prod_eu.example.org/ca",               // underscore
+				strings.Repeat("a", 64) + ".org/spire", // label over 63
+			} {
+				_, err := ValueStringRender(chart, `
+spire-server:
+  bundlePublisher:
+    k8sClusterTrustBundle:
+      enabled: true
+      signerName: "`+signer+`"
+`)
+				Expect(err).Should(MatchError(ContainSubstring("signerName must be")), signer)
+			}
+		})
 		Context("in spire-nested", func() {
 			nestedValues := `
 tags:

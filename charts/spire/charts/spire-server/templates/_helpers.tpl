@@ -80,12 +80,35 @@ With a signerName, Kubernetes requires the name to start with the signer name wi
 {{- end }}
 {{- $name := $id }}
 {{- with $ctb.signerName }}
+{{-   include "spire-server.validate-signer-name" . }}
 {{-   $name = printf "%s:%s" (replace "/" ":" .) $id }}
 {{- end }}
 {{- if gt (len (include "spire-server.cluster-trust-bundle-rbac-name-for" $name)) 253 }}
 {{-   fail (printf "ClusterTrustBundle name %s is too long" $name) }}
 {{- end }}
 {{- $name }}
+{{- end }}
+
+{{/*
+Fail unless the signerName is one Kubernetes accepts (ValidateSignerName): a
+domain of at least two DNS labels, one '/', then a path of dot separated DNS
+names, at most 571 characters. Otherwise every publish fails at runtime.
+*/}}
+{{- define "spire-server.validate-signer-name" -}}
+{{- $parts := splitList "/" . }}
+{{- $valid := false }}
+{{- if and (eq (len $parts) 2) (le (len .) 571) }}
+{{-   $domain := index $parts 0 }}
+{{-   $path := index $parts 1 }}
+{{-   $label := "[a-z0-9]([-a-z0-9]{0,61}[a-z0-9])?" }}
+{{-   $pathLabel := "[a-z0-9]([-a-z0-9]{0,251}[a-z0-9])?" }}
+{{-   if and (le (len $domain) 253) (regexMatch (printf "^%s(\\.%s)+$" $label $label) $domain) (regexMatch (printf "^%s(\\.%s)*$" $pathLabel $pathLabel) $path) }}
+{{-     $valid = true }}
+{{-   end }}
+{{- end }}
+{{- if not $valid }}
+{{-   fail (printf "bundlePublisher.k8sClusterTrustBundle.signerName must be a lowercase domain with at least two parts, a '/', and a lowercase name, like example.org/spire. Got: %s" .) }}
+{{- end }}
 {{- end }}
 
 {{/*
