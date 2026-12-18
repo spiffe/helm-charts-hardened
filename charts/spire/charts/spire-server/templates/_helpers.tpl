@@ -65,27 +65,40 @@ Allow the release namespace to be overridden for multi-namespace deployments in 
   {{- end -}}
 {{- end -}}
 
+{{/*
+The ClusterTrustBundle name. Defaults to the controller manager className, which
+is already unique per server in a cluster, so parallel installs and the servers of
+spire-nested do not overwrite each other's bundle. The name value overrides it.
+With a signerName, Kubernetes requires the name to start with the signer name with
+'/' replaced by ':', followed by ':', so that prefix is added.
+*/}}
 {{- define "spire-server.cluster-trust-bundle-name" -}}
 {{- $ctb := .Values.bundlePublisher.k8sClusterTrustBundle }}
-{{- $prefix := "" }}
+{{- $id := default (include "spire-server.controller-manager-class-name" .) $ctb.name }}
+{{- if not (regexMatch "^[a-z0-9]([-a-z0-9]*[a-z0-9])?(\\.[a-z0-9]([-a-z0-9]*[a-z0-9])?)*$" $id) }}
+{{-   fail (printf "bundlePublisher.k8sClusterTrustBundle.name must be lowercase alphanumerics, '-' and '.' (the signer prefix is added for you), got: %s. Set it explicitly if the controller manager className is not a valid name." $id) }}
+{{- end }}
+{{- $name := $id }}
 {{- with $ctb.signerName }}
-{{-   $prefix = printf "%s:" (replace "/" ":" .) }}
+{{-   $name = printf "%s:%s" (replace "/" ":" .) $id }}
 {{- end }}
-{{- $name := $ctb.name }}
-{{- if not $name }}
-{{-   if $prefix }}
-{{-     $name = printf "%sbundle" $prefix }}
-{{-   else }}
-{{-     $name = include "spire-lib.trust-domain" . }}
-{{-   end }}
-{{- end }}
-{{- if and $prefix (not (hasPrefix $prefix $name)) }}
-{{-   fail (printf "bundlePublisher.k8sClusterTrustBundle.name must start with %q when signerName is set, got: %s" $prefix $name) }}
-{{- end }}
-{{- if and (not $prefix) (contains ":" $name) }}
-{{-   fail (printf "bundlePublisher.k8sClusterTrustBundle.name must not contain ':' without a signerName, got: %s" $name) }}
+{{- if gt (len (include "spire-server.cluster-trust-bundle-rbac-name-for" $name)) 253 }}
+{{-   fail (printf "ClusterTrustBundle name %s is too long" $name) }}
 {{- end }}
 {{- $name }}
+{{- end }}
+
+{{/*
+The ClusterRole and ClusterRoleBinding names for the ClusterTrustBundle. They are
+named after the bundle, not the release, so two installs that would publish the
+same bundle fail on Helm ownership instead of silently overwriting each other.
+*/}}
+{{- define "spire-server.cluster-trust-bundle-rbac-name-for" -}}
+spire-clustertrustbundle:{{ . }}
+{{- end }}
+
+{{- define "spire-server.cluster-trust-bundle-rbac-name" -}}
+{{- include "spire-server.cluster-trust-bundle-rbac-name-for" (include "spire-server.cluster-trust-bundle-name" .) }}
 {{- end }}
 
 {{- define "spire-server.bundle-namespace-bundlepublisher" -}}

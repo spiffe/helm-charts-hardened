@@ -553,7 +553,44 @@ spire-server:
 		})
 	})
 	Describe("spire-server.bundlePublisher.k8sClusterTrustBundle", func() {
-		It("publishes the bundle to a ClusterTrustBundle", func() {
+		roles := func(objs map[string]string) string {
+			return objs["spire/charts/spire-server/templates/roles.yaml"]
+		}
+		bundleName := func(objs map[string]string) any {
+			data := renderedServerPlugin(objs, "BundlePublisher", "k8s_clustertrustbundle")
+			clusters := data["clusters"].([]any)
+			Expect(clusters).Should(HaveLen(1))
+			return clusters[0].(map[string]any)["chart-internal"].(map[string]any)["cluster_trust_bundle_name"]
+		}
+		It("names the ClusterTrustBundle after the controller manager className", func() {
+			objs, err := ValueStringRender(chart, `
+spire-server:
+  bundlePublisher:
+    k8sClusterTrustBundle:
+      enabled: true
+`)
+			Expect(err).Should(Succeed())
+			data := renderedServerPlugin(objs, "BundlePublisher", "k8s_clustertrustbundle")
+			Expect(data["clusters"]).Should(Equal([]any{map[string]any{
+				"chart-internal": map[string]any{"cluster_trust_bundle_name": "spire-server-spire"},
+			}}))
+			Expect(roles(objs)).Should(ContainSubstring(`name: "spire-clustertrustbundle:spire-server-spire"`))
+			Expect(roles(objs)).Should(ContainSubstring(`resourceNames: ["spire-server-spire"]`))
+			Expect(roles(objs)).ShouldNot(ContainSubstring("signers"))
+		})
+		It("follows controllerManager.className", func() {
+			objs, err := ValueStringRender(chart, `
+spire-server:
+  controllerManager:
+    className: blue
+  bundlePublisher:
+    k8sClusterTrustBundle:
+      enabled: true
+`)
+			Expect(err).Should(Succeed())
+			Expect(bundleName(objs)).Should(Equal("blue"))
+		})
+		It("prefixes the name with the signer and grants attest on it", func() {
 			objs, err := ValueStringRender(chart, `
 spire-server:
   bundlePublisher:
@@ -565,39 +602,94 @@ spire-server:
 			data := renderedServerPlugin(objs, "BundlePublisher", "k8s_clustertrustbundle")
 			Expect(data["clusters"]).Should(Equal([]any{map[string]any{
 				"chart-internal": map[string]any{
-					"cluster_trust_bundle_name": "example.org:spire:bundle",
+					"cluster_trust_bundle_name": "example.org:spire:spire-server-spire",
 					"signer_name":               "example.org/spire",
 				},
 			}}))
-			roles := objs["spire/charts/spire-server/templates/roles.yaml"]
-			Expect(roles).Should(ContainSubstring(`resourceNames: ["example.org:spire:bundle"]`))
-			Expect(roles).Should(ContainSubstring(`resourceNames: ["example.org/spire"]`))
-			Expect(roles).Should(ContainSubstring("attest"))
+			Expect(roles(objs)).Should(ContainSubstring(`name: "spire-clustertrustbundle:example.org:spire:spire-server-spire"`))
+			Expect(roles(objs)).Should(ContainSubstring(`resourceNames: ["example.org:spire:spire-server-spire"]`))
+			Expect(roles(objs)).Should(ContainSubstring(`resourceNames: ["example.org/spire"]`))
+			Expect(roles(objs)).Should(ContainSubstring("attest"))
 		})
-		It("names the ClusterTrustBundle after the trust domain without a signer", func() {
+		It("uses the name override after the signer prefix", func() {
 			objs, err := ValueStringRender(chart, `
 spire-server:
   bundlePublisher:
     k8sClusterTrustBundle:
       enabled: true
+      name: shared
+      signerName: example.org/spire
 `)
 			Expect(err).Should(Succeed())
-			data := renderedServerPlugin(objs, "BundlePublisher", "k8s_clustertrustbundle")
-			Expect(data["clusters"]).Should(Equal([]any{map[string]any{
-				"chart-internal": map[string]any{"cluster_trust_bundle_name": "example.org"},
-			}}))
-			Expect(objs["spire/charts/spire-server/templates/roles.yaml"]).ShouldNot(ContainSubstring("signers"))
+			Expect(bundleName(objs)).Should(Equal("example.org:spire:shared"))
+			Expect(roles(objs)).Should(ContainSubstring(`name: "spire-clustertrustbundle:example.org:spire:shared"`))
 		})
-		It("rejects a ClusterTrustBundle name without the signer prefix", func() {
+		It("rejects a name that is not a valid ClusterTrustBundle name", func() {
 			_, err := ValueStringRender(chart, `
 spire-server:
   bundlePublisher:
     k8sClusterTrustBundle:
       enabled: true
-      name: bundle
-      signerName: example.org/spire
+      name: example.org:spire:bundle
 `)
-			Expect(err).Should(MatchError(ContainSubstring("must start with")))
+			Expect(err).Should(MatchError(ContainSubstring("signer prefix is added for you")))
+		})
+		Context("in spire-nested", func() {
+			nestedValues := `
+tags:
+  nestedRoot: true
+root-spire-server:
+  bundlePublisher:
+    k8sClusterTrustBundle:
+      enabled: true
+internal-spire-server:
+  bundlePublisher:
+    k8sClusterTrustBundle:
+      enabled: true
+external-spire-server:
+  enabled: true
+  bundlePublisher:
+    k8sClusterTrustBundle:
+      enabled: true
+`
+			// Aliases and tags only apply once dependencies are processed, as helm does.
+			nestedRender := func(values string) (map[string]string, error) {
+				nested, err := helmloader.Load("../../charts/spire-nested")
+				Expect(err).Should(Succeed())
+				v, err := helmutil.ReadValues([]byte(values))
+				Expect(err).Should(Succeed())
+				Expect(helmutil.ProcessDependenciesWithMerge(nested, v)).Should(Succeed())
+				return ValueStringRender(nested, values)
+			}
+			bundleNames := func(objs map[string]string) []string {
+				var names []string
+				for _, alias := range []string{"root-spire-server", "internal-spire-server", "external-spire-server"} {
+					roles := objs["spire-nested/charts/"+alias+"/templates/roles.yaml"]
+					for _, line := range strings.Split(roles, "\n") {
+						if strings.Contains(line, `name: "spire-clustertrustbundle:`) {
+							names = append(names, strings.TrimSpace(line))
+							break
+						}
+					}
+				}
+				return names
+			}
+			It("gives each server its own ClusterTrustBundle by default", func() {
+				objs, err := nestedRender(nestedValues)
+				Expect(err).Should(Succeed())
+				Expect(bundleNames(objs)).Should(Equal([]string{
+					`name: "spire-clustertrustbundle:spire-mgmt-root-server"`,
+					`name: "spire-clustertrustbundle:spire-server-spire"`,
+					`name: "spire-clustertrustbundle:spire-mgmt-external-server"`,
+				}))
+			})
+			It("rejects two servers publishing the same ClusterTrustBundle", func() {
+				_, err := nestedRender(nestedValues + `
+  controllerManager:
+    className: spire-mgmt-root-server
+`)
+				Expect(err).Should(MatchError(ContainSubstring("would both publish the ClusterTrustBundle spire-mgmt-root-server")))
+			})
 		})
 	})
 	Describe("spire-server.bundlePublisher.externalK8sConfigMap.format", func() {
