@@ -1369,13 +1369,6 @@ nodeAttestor:
     enabled: false
     ## @param nodeAttestor.awsIID.assumeRole AWS IAM Role NAME to use for the attestation
     assumeRole: ""
-    ## @param nodeAttestor.awsIID.partition The AWS partition of the attested nodes, used to build the assumeRole ARN. One of aws, aws-cn, aws-us-gov or aws-eusc. Empty uses the SPIRE default (aws).
-    partition: ""
-    ## @param nodeAttestor.awsIID.partitions [object] Credentials for each AWS partition, keyed by partition name, to attest nodes from more than one partition. Each entry accepts assumeRole; an empty entry uses the AWS SDK default credential chain. Cannot be combined with assumeRole or partition above. Nodes from a partition without an entry are rejected.
-    partitions: {}
-    # aws:
-    #   assumeRole: spire-server-delegate
-    # aws-us-gov: {}
     ## @extra nodeAttestor.awsIID.verifyOrganization When enabled, SPIRE verifies the attesting node's AWS account is a member of your AWS Organization ([SPIRE aws_iid server plugin](https://github.com/spiffe/spire/blob/main/doc/plugin_server_nodeattestor_aws_iid.md)).
     verifyOrganization:
       ## @param nodeAttestor.awsIID.verifyOrganization.enabled Enable AWS Organizations membership validation (`verify_organization` in plugin config)

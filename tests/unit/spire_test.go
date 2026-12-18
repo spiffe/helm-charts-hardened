@@ -496,62 +496,6 @@ spire-server:
 			Expect(err).Should(MatchError(ContainSubstring("hashAlgorithm must be sha256 or sha384")))
 		})
 	})
-	Describe("spire-server.nodeAttestor.awsIID.partitions", func() {
-		It("renders aws_iid partitions", func() {
-			objs, err := ValueStringRender(chart, `
-spire-server:
-  nodeAttestor:
-    awsIID:
-      enabled: true
-      partitions:
-        aws:
-          assumeRole: delegate
-        aws-us-gov: {}
-`)
-			Expect(err).Should(Succeed())
-			data := renderedServerPlugin(objs, "NodeAttestor", "aws_iid")
-			Expect(data).ShouldNot(HaveKey("assume_role"))
-			Expect(data["partitions"]).Should(Equal(map[string]any{
-				"aws":        map[string]any{"assume_role": "delegate"},
-				"aws-us-gov": map[string]any{},
-			}))
-		})
-		It("renders the aws_iid partition", func() {
-			objs, err := ValueStringRender(chart, `
-spire-server:
-  nodeAttestor:
-    awsIID:
-      enabled: true
-      partition: aws-us-gov
-`)
-			Expect(err).Should(Succeed())
-			data := renderedServerPlugin(objs, "NodeAttestor", "aws_iid")
-			Expect(data).Should(HaveKeyWithValue("partition", "aws-us-gov"))
-		})
-		It("rejects aws_iid partitions combined with top level credentials", func() {
-			_, err := ValueStringRender(chart, `
-spire-server:
-  nodeAttestor:
-    awsIID:
-      enabled: true
-      assumeRole: delegate
-      partitions:
-        aws: {}
-`)
-			Expect(err).Should(MatchError(ContainSubstring("partitions cannot be combined")))
-		})
-		It("rejects an unknown aws_iid partition", func() {
-			_, err := ValueStringRender(chart, `
-spire-server:
-  nodeAttestor:
-    awsIID:
-      enabled: true
-      partitions:
-        aws-moon: {}
-`)
-			Expect(err).Should(MatchError(ContainSubstring("partitions keys must be")))
-		})
-	})
 	Describe("spire-server.bundlePublisher.k8sClusterTrustBundle", func() {
 		roles := func(objs map[string]string) string {
 			return objs["spire/charts/spire-server/templates/roles.yaml"]

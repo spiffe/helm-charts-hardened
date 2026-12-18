@@ -373,29 +373,8 @@ plugins:
   {{- if eq (.enabled | toString) "true" }}
     aws_iid:
       plugin_data:
-        {{- if and .partitions (or .assumeRole .partition) }}
-        {{-   fail "nodeAttestor.awsIID.partitions cannot be combined with nodeAttestor.awsIID.assumeRole or partition" }}
-        {{- end }}
         {{- if ne .assumeRole "" }}
         assume_role: {{ .assumeRole | quote }}
-        {{- end }}
-        {{- with .partition }}
-        partition: {{ . | quote }}
-        {{- end }}
-        {{- with .partitions }}
-        partitions:
-          {{- range $name, $p := . }}
-          {{-   if not (has $name (list "aws" "aws-cn" "aws-us-gov" "aws-eusc")) }}
-          {{-     fail (printf "nodeAttestor.awsIID.partitions keys must be aws, aws-cn, aws-us-gov or aws-eusc, got: %s" $name) }}
-          {{-   end }}
-          {{-   $p = $p | default dict }}
-          {{-   if $p.assumeRole }}
-          {{ $name | quote }}:
-            assume_role: {{ $p.assumeRole | quote }}
-          {{-   else }}
-          {{ $name | quote }}: {}
-          {{-   end }}
-          {{- end }}
         {{- end }}
         {{- with .verifyOrganization }}
         {{- if eq (.enabled | toString) "true" }}
