@@ -4,12 +4,12 @@
 # install has spire-server publish its bundle to a ClusterTrustBundle. That object
 # is cluster scoped and created by spire-server, not Helm, so it is still there
 # after ct uninstalls the release. On a Kubernetes version that serves the API,
-# check that it was published.
+# check that it was published. Its name comes from the release, which ct picks at
+# random, so find it by its signer.
 
 set -euo pipefail
 
-NAME="${1:-example.org:spire:bundle}"
-SIGNER="${2:-example.org/spire}"
+SIGNER="${1:-example.org/spire}"
 # The first version that serves ClusterTrustBundle in a version SPIRE supports
 # (certificates.k8s.io/v1beta1), with the kind config turning it on.
 MIN_MINOR=33
@@ -32,18 +32,16 @@ if ! kubectl api-resources --api-group=certificates.k8s.io -o name | grep -qx 'c
   fail "Kubernetes 1.${minor} should serve ClusterTrustBundle, but the API server does not. Check the kind config."
 fi
 
-if ! ctb="$(kubectl get clustertrustbundle "${NAME}" -o json)"; then
+list="$(kubectl get clustertrustbundles --field-selector "spec.signerName=${SIGNER}" -o json)"
+count="$(jq '.items | length' <<<"${list}")"
+if (( count == 0 )); then
   kubectl get clustertrustbundles || true
-  fail "ClusterTrustBundle ${NAME} was not published."
+  fail "No ClusterTrustBundle with signer ${SIGNER} was published."
 fi
 
-signer="$(jq -r '.spec.signerName // ""' <<<"${ctb}")"
-if [[ "${signer}" != "${SIGNER}" ]]; then
-  fail "ClusterTrustBundle ${NAME} has signerName '${signer}', expected '${SIGNER}'."
-fi
-
-if ! jq -r '.spec.trustBundle // ""' <<<"${ctb}" | grep -q -- '-----BEGIN CERTIFICATE-----'; then
-  fail "ClusterTrustBundle ${NAME} has no certificates in its trustBundle."
-fi
-
-echo "ClusterTrustBundle ${NAME} was published with signer ${SIGNER} ($(jq -r '.apiVersion' <<<"${ctb}"))"
+while read -r name; do
+  if ! jq -r --arg n "${name}" '.items[] | select(.metadata.name == $n) | .spec.trustBundle // ""' <<<"${list}" | grep -q -- '-----BEGIN CERTIFICATE-----'; then
+    fail "ClusterTrustBundle ${name} has no certificates in its trustBundle."
+  fi
+  echo "ClusterTrustBundle ${name} was published with signer ${SIGNER}"
+done < <(jq -r '.items[].metadata.name' <<<"${list}")
