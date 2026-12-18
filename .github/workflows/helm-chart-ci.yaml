@@ -212,6 +212,15 @@ jobs:
           ct install --config ct.yaml --excluded-charts spire-crds,spiffe-step-ssh,spire-ha-agent,spire-lib,spire-identity-exchange,spiffefs \
             --target-branch ${{ github.base_ref || inputs.target_branch }}
 
+      - name: Check ClusterTrustBundle was published
+        run: |
+          # ct only installs charts that changed, so only check when it tested charts/spire.
+          if ct list-changed --config ct.yaml --target-branch ${{ github.base_ref || inputs.target_branch }} | grep -qx 'charts/spire'; then
+            ./.github/tests/check-cluster-trust-bundle.sh
+          else
+            echo "ct install did not test charts/spire; skipping"
+          fi
+
       - name: Test summary
         if: always()
         run: ./post-install.sh

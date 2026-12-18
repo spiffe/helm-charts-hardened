@@ -65,6 +65,65 @@ Allow the release namespace to be overridden for multi-namespace deployments in 
   {{- end -}}
 {{- end -}}
 
+{{/*
+The ClusterTrustBundle name. Defaults to the controller manager className, which
+is already unique per server in a cluster, so parallel installs and the servers of
+spire-nested do not overwrite each other's bundle. The name value overrides it.
+With a signerName, Kubernetes requires the name to start with the signer name with
+'/' replaced by ':', followed by ':', so that prefix is added.
+*/}}
+{{- define "spire-server.cluster-trust-bundle-name" -}}
+{{- $ctb := .Values.bundlePublisher.k8sClusterTrustBundle }}
+{{- $id := default (include "spire-server.controller-manager-class-name" .) $ctb.name }}
+{{- if not (regexMatch "^[a-z0-9]([-a-z0-9]*[a-z0-9])?(\\.[a-z0-9]([-a-z0-9]*[a-z0-9])?)*$" $id) }}
+{{-   fail (printf "bundlePublisher.k8sClusterTrustBundle.name must be lowercase alphanumerics, '-' and '.' (the signer prefix is added for you), got: %s. Set it explicitly if the controller manager className is not a valid name." $id) }}
+{{- end }}
+{{- $name := $id }}
+{{- with $ctb.signerName }}
+{{-   include "spire-server.validate-signer-name" . }}
+{{-   $name = printf "%s:%s" (replace "/" ":" .) $id }}
+{{- end }}
+{{- if gt (len (include "spire-server.cluster-trust-bundle-rbac-name-for" $name)) 253 }}
+{{-   fail (printf "ClusterTrustBundle name %s is too long" $name) }}
+{{- end }}
+{{- $name }}
+{{- end }}
+
+{{/*
+Fail unless the signerName is one Kubernetes accepts (ValidateSignerName): a
+domain of at least two DNS labels, one '/', then a path of dot separated DNS
+names, at most 571 characters. Otherwise every publish fails at runtime.
+*/}}
+{{- define "spire-server.validate-signer-name" -}}
+{{- $parts := splitList "/" . }}
+{{- $valid := false }}
+{{- if and (eq (len $parts) 2) (le (len .) 571) }}
+{{-   $domain := index $parts 0 }}
+{{-   $path := index $parts 1 }}
+{{-   $label := "[a-z0-9]([-a-z0-9]{0,61}[a-z0-9])?" }}
+{{-   $pathLabel := "[a-z0-9]([-a-z0-9]{0,251}[a-z0-9])?" }}
+{{-   if and (le (len $domain) 253) (regexMatch (printf "^%s(\\.%s)+$" $label $label) $domain) (regexMatch (printf "^%s(\\.%s)*$" $pathLabel $pathLabel) $path) }}
+{{-     $valid = true }}
+{{-   end }}
+{{- end }}
+{{- if not $valid }}
+{{-   fail (printf "bundlePublisher.k8sClusterTrustBundle.signerName must be a lowercase domain with at least two parts, a '/', and a lowercase name, like example.org/spire. Got: %s" .) }}
+{{- end }}
+{{- end }}
+
+{{/*
+The ClusterRole and ClusterRoleBinding names for the ClusterTrustBundle. They are
+named after the bundle, not the release, so two installs that would publish the
+same bundle fail on Helm ownership instead of silently overwriting each other.
+*/}}
+{{- define "spire-server.cluster-trust-bundle-rbac-name-for" -}}
+spire-clustertrustbundle:{{ . }}
+{{- end }}
+
+{{- define "spire-server.cluster-trust-bundle-rbac-name" -}}
+{{- include "spire-server.cluster-trust-bundle-rbac-name-for" (include "spire-server.cluster-trust-bundle-name" .) }}
+{{- end }}
+
 {{- define "spire-server.bundle-namespace-bundlepublisher" -}}
   {{- if .Values.bundlePublisher.k8sConfigMap.namespace }}
     {{- .Values.bundlePublisher.k8sConfigMap.namespace }}
