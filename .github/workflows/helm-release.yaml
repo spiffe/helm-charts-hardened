@@ -42,6 +42,16 @@ jobs:
         run: |
           helm repo add smallstep https://smallstep.github.io/helm-charts/
 
+      - name: Refresh dependencies of local subcharts
+        # Helm only embeds the dependencies of a file:// subchart that are
+        # already in its charts/ directory.
+        run: |
+          for dir in charts/*/; do
+            if grep -q 'repository: file://' "${dir}Chart.yaml" && ! grep -q 'repository: http' "${dir}Chart.yaml"; then
+              helm dependency update --skip-refresh "${dir}"
+            fi
+          done
+          
       - name: Run chart-releaser
         uses: helm/chart-releaser-action@v1.9.0
         env:
