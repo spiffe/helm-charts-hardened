@@ -303,7 +303,7 @@ telemetry:
         registry: docker.io
         repository: nginx/nginx-prometheus-exporter
         pullPolicy: IfNotPresent
-        tag: "1.5.4"
+        tag: "1.5.5"
 
       ## @param telemetry.prometheus.nginxExporter.resources [object] Resource requests and limits
       resources: {}
@@ -396,7 +396,7 @@ tests:
       registry: cgr.dev
       repository: chainguard/bash
       pullPolicy: IfNotPresent
-      tag: latest@sha256:5ddd42d7e85ff551354b570810b638cdd2ce8fa5fe176be51cf75d9b19c34a3f
+      tag: latest@sha256:0228a1e2e96ec816af113aaa4b5db694d54bd194b337743c285cb720e5649ca5
 
   toolkit:
     ## @param tests.toolkit.image.registry The OCI registry to pull the image from
@@ -408,7 +408,7 @@ tests:
       registry: cgr.dev
       repository: chainguard/min-toolkit-debug
       pullPolicy: IfNotPresent
-      tag: latest@sha256:4054d43426cbf32dfd7160b6de6a504f000264cc3d5edca47070e7c8c5997c92
+      tag: latest@sha256:bd3e32f58c1bcbff3fd45be5f0aedafa8143da6e7484755fa8dd7c10ec5a80c8
 
   step:
     ## @param tests.step.image.registry The OCI registry to pull the image from
@@ -420,7 +420,7 @@ tests:
       registry: "docker.io"
       repository: smallstep/step-cli
       pullPolicy: IfNotPresent
-      tag: 0.31.0
+      tag: 0.31.1
 
   busybox:
     ## @param tests.busybox.image.registry The OCI registry to pull the image from
