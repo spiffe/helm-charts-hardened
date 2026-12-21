@@ -212,6 +212,15 @@ jobs:
           ct install --config ct.yaml --excluded-charts spire-crds,spiffe-step-ssh,spire-ha-agent,spire-lib,spire-identity-exchange,spiffefs \
             --target-branch ${{ github.base_ref || inputs.target_branch }}
 
+      - name: Check ClusterTrustBundle was published
+        run: |
+          # ct only installs charts that changed, so only check when it tested charts/spire.
+          if ct list-changed --config ct.yaml --target-branch ${{ github.base_ref || inputs.target_branch }} | grep -qx 'charts/spire'; then
+            ./.github/tests/check-cluster-trust-bundle.sh
+          else
+            echo "ct install did not test charts/spire; skipping"
+          fi
+
       - name: Test summary
         if: always()
         run: ./post-install.sh
@@ -314,6 +323,84 @@ jobs:
           ic=$(kubectl get ds -n spire-mgmt spire-spiffe-csi-driver -o jsonpath='{.spec.template.spec.initContainers}')
           test -z "$ic"
           kubectl get pods -n spire-mgmt -o custom-columns=NAME:.metadata.name,SCC:.metadata.annotations.openshift\\.io/scc
+
+      - name: Test scc.dropAllCapabilities auto, true and false
+        run: |
+          # OpenShift checks the SCC when it creates a pod, and Helm applies the SCC after the DaemonSet, so restart the
+          # agent after every upgrade. A faster readiness probe keeps each restart short.
+          busybox_image=$(kubectl get pod -n spire-mgmt spire-spiffe-oidc-discovery-provider-test-keys -o jsonpath='{.spec.initContainers[0].image}')
+          upgrade() {
+            helm upgrade spire charts/spire -n spire-mgmt --reuse-values "$@"
+            kubectl rollout restart -n spire-mgmt ds/spire-agent
+          }
+          # Waits for the agent to be ready, which needs it to bind the health port, and checks it was admitted under the agent SCC.
+          ready() {
+            kubectl rollout status -n spire-mgmt ds/spire-agent --timeout 5m
+            test "$(kubectl get pod -n spire-mgmt -l app.kubernetes.io/name=agent,app.kubernetes.io/instance=spire \
+              -o jsonpath='{range .items[*]}{.metadata.annotations.openshift\.io/scc}{"\n"}{end}' | sort -u)" = spire-agent
+          }
+          # Prints the SCC's required drops and allowed capabilities, e.g. "ALL|CHOWN NET_BIND_SERVICE".
+          scc() {
+            kubectl get scc spire-agent -o go-template='{{range .requiredDropCapabilities}}{{.}}{{end}}|{{range .allowedCapabilities}}{{.}} {{end}}' | sed 's/ $//'
+          }
+          # Prints the effective capabilities of the agent pod's container named $1 (spire-agent by default).
+          capeff() {
+            ${SSH} "sudo podman exec microshift-okd-1 sh -c 'pid=\$(crictl inspect -o go-template --template \"{{.info.pid}}\" \$(crictl ps -q --state Running --name \"^${1:-spire-agent}\$\" | head -1)); grep ^CapEff: /proc/\$pid/status'" | awk '{print $2}'
+          }
+
+          # auto with the default values: the SCC drops ALL, and the agent runs with no capabilities.
+          upgrade --set spire-agent.readinessProbe.initialDelaySeconds=1,spire-agent.readinessProbe.periodSeconds=2
+          ready
+          test "$(scc)" = "ALL|"
+          test "$(capeff)" = 0000000000000000
+
+          # auto with the health port below 1024: the agent needs NET_BIND_SERVICE, so the SCC drops nothing and the agent
+          # keeps the runtime's default capabilities.
+          upgrade --set spire-agent.healthChecks.port=1000
+          ready
+          test "$(scc)" = "|"
+          defaults=$(capeff)
+          test "$defaults" != 0000000000000000
+
+          # true with the health port below 1024 and no capability added: the SCC drops ALL, so the agent has none and
+          # can't bind the port.
+          upgrade --set spire-agent.scc.dropAllCapabilities=true
+          test "$(scc)" = "ALL|"
+          for _ in $(seq 60); do
+            kubectl logs -n spire-mgmt ds/spire-agent -c spire-agent 2>/dev/null | grep -q 'bind: permission denied' && break
+            sleep 2
+          done
+          kubectl logs -n spire-mgmt ds/spire-agent -c spire-agent | grep 'bind: permission denied'
+          test "$(capeff)" = 0000000000000000
+
+          # true with the agent adding NET_BIND_SERVICE and a sidecar adding CHOWN: the SCC allows both, and each
+          # container keeps only the one it adds.
+          upgrade --set 'spire-agent.securityContext.capabilities.add[0]=NET_BIND_SERVICE' --set-json "spire-agent.extraContainers=[{\"name\":\"sidecar\",\"image\":\"${busybox_image}\",\"command\":[\"sleep\",\"3600\"],\"securityContext\":{\"capabilities\":{\"add\":[\"CHOWN\"]}}}]"
+          ready
+          test "$(scc)" = "ALL|CHOWN NET_BIND_SERVICE"
+          test "$(capeff)" = 0000000000000400
+          test "$(capeff sidecar)" = 0000000000000001
+
+          # false: the SCC drops nothing but still allows what the containers add, and the agent keeps the runtime's defaults.
+          upgrade --set spire-agent.scc.dropAllCapabilities=false
+          ready
+          test "$(scc)" = "|CHOWN NET_BIND_SERVICE"
+          test "$(capeff)" = "$defaults"
+          helm test spire -n spire-mgmt
+
+      - name: Test single-pass helm install with chart-managed namespaces
+        run: |
+          helm uninstall spire -n spire-mgmt --wait
+          kubectl delete csidriver csi.spiffe.io --ignore-not-found
+          ! kubectl get csidriver csi.spiffe.io
+          helm install spire charts/spire -n spire-mgmt \
+            --set global.openshift=true \
+            --set global.spire.recommendations.enabled=true \
+            --set global.spire.recommendations.strictMode=false \
+            --set global.spire.namespaces.create=true \
+            --wait --timeout 10m
+          test "$(kubectl get pod -n spire-server -l app.kubernetes.io/name=spiffe-oidc-discovery-provider \
+            -o jsonpath='{range .items[*]}{.metadata.annotations.openshift\.io/scc}{"\n"}{end}' | sort -u)" = restricted-v2
 
       - name: Show cluster state
         if: failure()

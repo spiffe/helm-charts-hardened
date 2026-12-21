@@ -1,6 +1,8 @@
 {{- if eq (.Values.global.openshift | toString) "true" }}
 {{- $privileged := false }}
 {{- $escalates := false }}
+{{- $needsCapabilities := false }}
+{{- $allowedCapabilities := list }}
 {{- $cfgs := list (.Values | toYaml | fromYaml) }}
 {{- range $a := (.Values.agents | default dict) }}
 {{-   $cfgs = append $cfgs ($a | toYaml | fromYaml) }}
@@ -12,8 +14,65 @@
 {{-   if dig "securityContext" "allowPrivilegeEscalation" false $cfg }}
 {{-     $escalates = true }}
 {{-   end }}
+{{- /* allow every capability a container adds */}}
+{{-   range $sc := list (dig "securityContext" dict $cfg) (dig "dynamicRegistration" "securityContext" dict $cfg) }}
+{{-     $allowedCapabilities = concat $allowedCapabilities (dig "capabilities" "add" (list) $sc) }}
+{{-   end }}
+{{- /* fsgroupfix runs chown as root, and injected containers may rely on the runtime's default capabilities */}}
+{{-   if gt (int (dig "podSecurityContext" "fsGroup" 0 $cfg)) 0 }}
+{{-     $needsCapabilities = true }}
+{{-   end }}
+{{-   range $c := concat (dig "initContainers" (list) $cfg) (dig "extraContainers" (list) $cfg) }}
+{{-     $allowedCapabilities = concat $allowedCapabilities (dig "securityContext" "capabilities" "add" (list) $c) }}
+{{-     if not (has "ALL" (dig "securityContext" "capabilities" "drop" (list) $c)) }}
+{{-       $needsCapabilities = true }}
+{{-     end }}
+{{-   end }}
+{{- /* custom and unsupported built-in plugins run with the agent's capabilities,
+       and extra hostPath volumes may hold files only readable with DAC_OVERRIDE.
+       If they need none, or only the ones a container adds, scc.dropAllCapabilities true drops the rest */}}
+{{-   range $plugins := concat (values (dig "customPlugins" dict $cfg)) (values (dig "unsupportedBuiltInPlugins" dict $cfg)) }}
+{{-     if $plugins }}
+{{-       $needsCapabilities = true }}
+{{-     end }}
+{{-   end }}
+{{- /* binding a port below 1024 needs NET_BIND_SERVICE. A disabled listener's port counts too, to keep the check simple */}}
+{{-   range $port := list (dig "healthChecks" "port" 0 $cfg) (dig "nodeAttestor" "httpChallenge" "port" 0 $cfg) (dig "telemetry" "prometheus" "port" 0 $cfg) }}
+{{-     if and (gt (int $port) 0) (lt (int $port) 1024) }}
+{{-       $needsCapabilities = true }}
+{{-     end }}
+{{-   end }}
+{{-   range $v := (dig "extraVolumes" (list) $cfg) }}
+{{-     if hasKey $v "hostPath" }}
+{{-       $needsCapabilities = true }}
+{{-     end }}
+{{-   end }}
 {{- end }}
 {{- $escalates = or $escalates $privileged }}
+{{- /* scc.dropAllCapabilities overrides the detection above: false never drops, true always drops ALL, so a container
+       keeps only the capabilities it adds. All agent profiles share this SCC, so only the main values set it */}}
+{{- $mode := .Values.scc.dropAllCapabilities | toString }}
+{{- if not (has $mode (list "auto" "true" "false")) }}
+{{-   fail (printf "spire-agent.scc.dropAllCapabilities must be auto, true or false, not %q" $mode) }}
+{{- end }}
+{{- if eq $mode "false" }}
+{{-   $needsCapabilities = true }}
+{{- else if eq $mode "true" }}
+{{-   $needsCapabilities = false }}
+{{- end }}
+{{- /* OpenShift rejects an SCC that both allows and requires dropping a capability, so adding ALL drops nothing.
+       The runtime reads ALL in any case, and would apply the required drop after the add */}}
+{{- $addsAll := false }}
+{{- range $c := $allowedCapabilities }}
+{{-   if eq (upper (toString $c)) "ALL" }}
+{{-     $addsAll = true }}
+{{-   end }}
+{{- end }}
+{{- if and (eq $mode "true") $addsAll (not $privileged) }}
+{{-   fail "spire-agent.scc.dropAllCapabilities true can't drop ALL while a container adds ALL: add only the capabilities it needs, or use auto" }}
+{{- end }}
+{{- /* a privileged container has every capability anyway, so no mode drops for it */}}
+{{- $needsCapabilities = or $needsCapabilities $privileged $addsAll }}
 {{- $hostPorts := false }}
 {{- range $cfg := $cfgs }}
 {{-   range $c := concat (dig "initContainers" (list) $cfg) (dig "extraContainers" (list) $cfg) }}
@@ -63,7 +122,14 @@ volumes:
   - projected
   - secret
   - emptyDir
+{{- if $allowedCapabilities }}
+allowedCapabilities:
+{{- range $allowedCapabilities | uniq | sortAlpha }}
+  - {{ . }}
+{{- end }}
+{{- else }}
 allowedCapabilities: null
+{{- end }}
 allowHostDirVolumePlugin: true
 allowHostIPC: false
 allowHostNetwork: {{ $hostNetwork }}
@@ -76,7 +142,12 @@ fsGroup:
   type: RunAsAny
 groups: []
 priority: null
+{{- if $needsCapabilities }}
 requiredDropCapabilities: null
+{{- else }}
+requiredDropCapabilities:
+  - ALL
+{{- end }}
 seccompProfiles:
 {{- range $seccomp | uniq }}
   - {{ . }}

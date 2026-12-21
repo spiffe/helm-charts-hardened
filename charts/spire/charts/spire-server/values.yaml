@@ -80,6 +80,9 @@ securityContext: {}
   # runAsNonRoot: true
   # runAsUser: 1000
 
+## @param runtimeClassName RuntimeClass for the Pod. Empty uses the default runtime.
+runtimeClassName: ""
+
 ## @param priorityClassName Priority class assigned to statefulset pods. Can be auto set with global.recommendations.priorityClassName.
 priorityClassName: ""
 
@@ -184,7 +187,7 @@ persistence:
 
 dataStore:
   sql:
-    ## @param dataStore.sql.databaseType Other supported databases are ["postgres", "mysql", "aws_postgresql", "aws_mysql", "gcp_mysql_sa_iam"]. Note: aws type databases are still experimental. gcp_mysql_sa_iam uses IAM authentication by default.
+    ## @param dataStore.sql.databaseType Other supported databases are ["postgres", "mysql", "aws_postgresql", "aws_mysql", "azure_postgres", "gcp_mysql_sa_iam"]. Note: aws type databases are still experimental. gcp_mysql_sa_iam uses IAM authentication by default. azure_postgres authenticates with a Microsoft Entra ID token (see dataStore.sql.azure).
     databaseType: sqlite3
     ## @param dataStore.sql.databaseName Only used when type != "sqlite3"
     databaseName: spire
@@ -194,7 +197,7 @@ dataStore:
     port: 0
     ## @param dataStore.sql.username Only used when type != "sqlite3"
     username: spire
-    ## @param dataStore.sql.password Only used when type != "sqlite3". For postgres/aws_postgres, leave empty to omit the password from the connection string (e.g. TLS client-certificate or IAM authentication).
+    ## @param dataStore.sql.password Only used when type != "sqlite3". Must be empty for azure_postgres. For postgres/aws_postgres, leave empty to omit the password from the connection string (e.g. TLS client-certificate or IAM authentication).
     password: ""
     ## @param dataStore.sql.file Data source file. Only used when type == "sqlite3" and inMemory is false
     file: "/run/spire/data/datastore.sqlite3"
@@ -202,6 +205,15 @@ dataStore:
     inMemory: false
     ## @param dataStore.sql.options [array] takes an array of objects of form {<key>: <value>} to use when building the database connection string
     options: []
+
+    ## Microsoft Entra ID authentication for azure_postgres. The Entra token is the password, so the connection string carries none.
+    azure:
+      ## @param dataStore.sql.azure.authType Entra ID credential to use with azure_postgres: workload_identity (AKS workload identity; the webhook injects tenant, client and token file), system_managed_identity or user_managed_identity
+      authType: workload_identity
+      ## @param dataStore.sql.azure.clientID Client ID of the user-assigned managed identity. Used with user_managed_identity
+      clientID: ""
+      ## @param dataStore.sql.azure.managedIdentityResourceID Resource ID of the user-assigned managed identity, an alternative to clientID. Used with user_managed_identity
+      managedIdentityResourceID: ""
 
     ## @param dataStore.sql.rootCAPath Path to Root CA bundle. Supports MySQL and postgres.
     rootCAPath: ""
@@ -1229,9 +1241,9 @@ extraContainers: []
 ## @param initContainers [array] Additional init containers to create
 initContainers: []
 
-## @param caKeyType The CA key type to use, possible values are rsa-2048, rsa-4096, ec-p256, ec-p384 (AWS requires the use of RSA. EC cryptography is not supported)
+## @param caKeyType The CA key type to use, possible values are rsa-2048, rsa-4096, ec-p256, ec-p384, ml-dsa-44, ml-dsa-65, ml-dsa-87 (AWS requires the use of RSA. EC cryptography is not supported)
 caKeyType: rsa-2048
-## @param jwtKeyType The JWT signing key type (rsa-2048, rsa-4096, ec-p256, ec-p384). If unset, SPIRE uses caKeyType.
+## @param jwtKeyType The JWT signing key type (rsa-2048, rsa-4096, ec-p256, ec-p384, ml-dsa-44, ml-dsa-65, ml-dsa-87). If unset, SPIRE uses caKeyType
 jwtKeyType: ""
 ## @param caTTL TTL for CA
 caTTL: 24h
@@ -1254,6 +1266,14 @@ pruneAttestedNodesExpiredFor: ""
 pruneTOFUNodes: false
 ## @param maxAttestedNodeInfoStaleness How long to trust stale cache information about attested nodes. Set to "" to use the SPIRE default (0s). Increasing this can improve performance under high load by reducing datastore reads, at the cost of acting on slightly stale node state. Accepts Go duration strings (e.g. "10s", "1m").
 maxAttestedNodeInfoStaleness: ""
+
+## @param tlsConfig.minTLSVersion Minimum TLS version for the server's TLS listeners (gRPC API, federation bundle endpoint, Prometheus HTTPS), e.g. VersionTLS12 or VersionTLS13. If unset while another tlsConfig value is set, SPIRE uses TLS 1.2.
+## @param tlsConfig.cipherSuites [array] Allowed TLS 1.2 cipher suites for the server's TLS listeners. Ignored when minTLSVersion is VersionTLS13.
+## @param tlsConfig.curvePreferences [array] Preferred key exchange curves for the server's TLS listeners, in order, e.g. X25519MLKEM768, X25519, secp256r1. With a minimum of TLS 1.2 at least one classical curve is required.
+tlsConfig:
+  minTLSVersion: ""
+  cipherSuites: []
+  curvePreferences: []
 
 nodeAttestor:
   k8sPSAT:
@@ -1399,6 +1419,8 @@ nodeAttestor:
     maxIntermediates: 4
     ## @param nodeAttestor.x509POP.maxRSAKeySize Maximum RSA key size in bits allowed in certificates
     maxRSAKeySize: 8192
+    ## @param nodeAttestor.x509POP.hashAlgorithm Hash algorithm agents must use to sign the proof-of-possession challenge, sha256 or sha384
+    hashAlgorithm: ""
     addClusterName:
       ## @param nodeAttestor.x509POP.addClusterName.spiffePrefix Suffix the cluster name onto the svidPrefix
       spiffePrefix: true
@@ -1412,7 +1434,7 @@ bundlePublisher:
     enabled: true
     ## @param bundlePublisher.k8sConfigMap.namespace Namespace to push the bundle into, if blank will default to SPIRE Server namespace
     namespace: ""
-    ## @param bundlePublisher.k8sConfigMap.format Format of the trust bundle. Can be pem or spiffe
+    ## @param bundlePublisher.k8sConfigMap.format Format of the trust bundle. Can be pem or spiffe, the formats the agents in this cluster can read
     format: spiffe
   externalK8sConfigMap:
     ## @param bundlePublisher.externalK8sConfigMap.enabled Enable external k8s bundle uploader
@@ -1424,7 +1446,7 @@ bundlePublisher:
       configMapName: "spire-bundle-upstream"
       ## @param bundlePublisher.externalK8sConfigMap.defaults.configMapKey ConfigMap key to push the bundle into on external clusters
       configMapKey: ""
-      ## @param bundlePublisher.externalK8sConfigMap.defaults.format Format of the trust bundle. Can be pem or spiffe
+      ## @param bundlePublisher.externalK8sConfigMap.defaults.format Format of the trust bundle. Can be pem, spiffe, jwks or oidc_jwks
       format: spiffe
     ## @param bundlePublisher.externalK8sConfigMap.clusters [object] A dictionary of clusters to add with optional overrides. If empty, all clusters defined in kubeConfigs will be used.
     clusters: {}
@@ -1449,7 +1471,7 @@ bundlePublisher:
     bucket: ""
     ## @param bundlePublisher.awsS3.objectKey AWS S3 object key inside the bucket
     objectKey: ""
-    ## @param bundlePublisher.awsS3.format Format in which the trust bundle is stored. Valid options [spiffe, jwks, pem]
+    ## @param bundlePublisher.awsS3.format Format in which the trust bundle is stored. Valid options [spiffe, jwks, oidc_jwks, pem]. oidc_jwks is an OIDC-compatible JWKS of the JWT authorities
     format: ""
   gcpCloudStorage:
     ## @param bundlePublisher.gcpCloudStorage.enabled Enable the Google Cloud Storage bundle publisher
@@ -1458,8 +1480,18 @@ bundlePublisher:
     bucketName: ""
     ## @param bundlePublisher.gcpCloudStorage.objectName Google Cloud Storage object name
     objectName: ""
-    ## @param bundlePublisher.gcpCloudStorage.format Format in which the trust bundle is stored. Valid options [spiffe, jwks, pem]
+    ## @param bundlePublisher.gcpCloudStorage.format Format in which the trust bundle is stored. Valid options [spiffe, jwks, oidc_jwks, pem]. oidc_jwks is an OIDC-compatible JWKS of the JWT authorities
     format: ""
+  k8sClusterTrustBundle:
+    ## @param bundlePublisher.k8sClusterTrustBundle.enabled Publish the X.509 authorities of the trust bundle in a Kubernetes ClusterTrustBundle in this cluster. Needs the certificates.k8s.io/v1 API or v1beta1
+    enabled: false
+    ## @param bundlePublisher.k8sClusterTrustBundle.name Name of the ClusterTrustBundle, without the signer prefix. Defaults to the controller manager className (controllerManager.className, else `<namespace>-<release>`), as used for ClusterSPIFFEIDs, so each server gets its own. With signerName set, `<signerName with / replaced by :>:` is prepended. Two installs with the same name fail on its ClusterRole's ownership
+    name: ""
+    ## @param bundlePublisher.k8sClusterTrustBundle.signerName Signer name set on the ClusterTrustBundle, e.g. example.org/spire. Kubernetes does not allow changing it on an existing ClusterTrustBundle. When set, the server is granted `attest` on that signer.
+    signerName: ""
+    ## @param bundlePublisher.k8sClusterTrustBundle.rbac.create Create the ClusterRole and ClusterRoleBinding that let the server manage the ClusterTrustBundle
+    rbac:
+      create: true
 
 dynamicRegistration:
   ## @param dynamicRegistration.enabled Deploys the sidecar helper for dynamic registration
@@ -1754,7 +1786,7 @@ tests:
       registry: cgr.dev
       repository: chainguard/bash
       pullPolicy: IfNotPresent
-      tag: latest@sha256:2d2c16c60135177c694a1a013f403fba5c92252a7d0b7a02c5a875d2a69f45ec
+      tag: latest@sha256:0228a1e2e96ec816af113aaa4b5db694d54bd194b337743c285cb720e5649ca5
 
 ## @param kubeConfigs [object] Manage additional kubeconfig files to talk to external Kubernetes clusters
 ## Each entry sets exactly one of kubeConfig, kubeConfigBase64, externalSecret, or jwtSVIDExec. Use externalSecret
