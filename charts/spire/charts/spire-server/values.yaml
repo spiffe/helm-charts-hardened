@@ -1241,9 +1241,9 @@ extraContainers: []
 ## @param initContainers [array] Additional init containers to create
 initContainers: []
 
-## @param caKeyType The CA key type to use, possible values are rsa-2048, rsa-4096, ec-p256, ec-p384 (AWS requires the use of RSA. EC cryptography is not supported)
+## @param caKeyType The CA key type to use, possible values are rsa-2048, rsa-4096, ec-p256, ec-p384, ml-dsa-44, ml-dsa-65, ml-dsa-87 (AWS requires the use of RSA. EC cryptography is not supported)
 caKeyType: rsa-2048
-## @param jwtKeyType The JWT signing key type (rsa-2048, rsa-4096, ec-p256, ec-p384). If unset, SPIRE uses caKeyType.
+## @param jwtKeyType The JWT signing key type (rsa-2048, rsa-4096, ec-p256, ec-p384, ml-dsa-44, ml-dsa-65, ml-dsa-87). If unset, SPIRE uses caKeyType
 jwtKeyType: ""
 ## @param caTTL TTL for CA
 caTTL: 24h
@@ -1419,6 +1419,8 @@ nodeAttestor:
     maxIntermediates: 4
     ## @param nodeAttestor.x509POP.maxRSAKeySize Maximum RSA key size in bits allowed in certificates
     maxRSAKeySize: 8192
+    ## @param nodeAttestor.x509POP.hashAlgorithm Hash algorithm agents must use to sign the proof-of-possession challenge, sha256 or sha384
+    hashAlgorithm: ""
     addClusterName:
       ## @param nodeAttestor.x509POP.addClusterName.spiffePrefix Suffix the cluster name onto the svidPrefix
       spiffePrefix: true
@@ -1432,7 +1434,7 @@ bundlePublisher:
     enabled: true
     ## @param bundlePublisher.k8sConfigMap.namespace Namespace to push the bundle into, if blank will default to SPIRE Server namespace
     namespace: ""
-    ## @param bundlePublisher.k8sConfigMap.format Format of the trust bundle. Can be pem or spiffe
+    ## @param bundlePublisher.k8sConfigMap.format Format of the trust bundle. Can be pem or spiffe, the formats the agents in this cluster can read
     format: spiffe
   externalK8sConfigMap:
     ## @param bundlePublisher.externalK8sConfigMap.enabled Enable external k8s bundle uploader
@@ -1444,7 +1446,7 @@ bundlePublisher:
       configMapName: "spire-bundle-upstream"
       ## @param bundlePublisher.externalK8sConfigMap.defaults.configMapKey ConfigMap key to push the bundle into on external clusters
       configMapKey: ""
-      ## @param bundlePublisher.externalK8sConfigMap.defaults.format Format of the trust bundle. Can be pem or spiffe
+      ## @param bundlePublisher.externalK8sConfigMap.defaults.format Format of the trust bundle. Can be pem, spiffe, jwks or oidc_jwks
       format: spiffe
     ## @param bundlePublisher.externalK8sConfigMap.clusters [object] A dictionary of clusters to add with optional overrides. If empty, all clusters defined in kubeConfigs will be used.
     clusters: {}
@@ -1469,7 +1471,7 @@ bundlePublisher:
     bucket: ""
     ## @param bundlePublisher.awsS3.objectKey AWS S3 object key inside the bucket
     objectKey: ""
-    ## @param bundlePublisher.awsS3.format Format in which the trust bundle is stored. Valid options [spiffe, jwks, pem]
+    ## @param bundlePublisher.awsS3.format Format in which the trust bundle is stored. Valid options [spiffe, jwks, oidc_jwks, pem]. oidc_jwks is an OIDC-compatible JWKS of the JWT authorities
     format: ""
   gcpCloudStorage:
     ## @param bundlePublisher.gcpCloudStorage.enabled Enable the Google Cloud Storage bundle publisher
@@ -1478,8 +1480,18 @@ bundlePublisher:
     bucketName: ""
     ## @param bundlePublisher.gcpCloudStorage.objectName Google Cloud Storage object name
     objectName: ""
-    ## @param bundlePublisher.gcpCloudStorage.format Format in which the trust bundle is stored. Valid options [spiffe, jwks, pem]
+    ## @param bundlePublisher.gcpCloudStorage.format Format in which the trust bundle is stored. Valid options [spiffe, jwks, oidc_jwks, pem]. oidc_jwks is an OIDC-compatible JWKS of the JWT authorities
     format: ""
+  k8sClusterTrustBundle:
+    ## @param bundlePublisher.k8sClusterTrustBundle.enabled Publish the X.509 authorities of the trust bundle in a Kubernetes ClusterTrustBundle in this cluster. Needs the certificates.k8s.io/v1 API or v1beta1
+    enabled: false
+    ## @param bundlePublisher.k8sClusterTrustBundle.name Name of the ClusterTrustBundle, without the signer prefix. Defaults to the controller manager className (controllerManager.className, else `<namespace>-<release>`), as used for ClusterSPIFFEIDs, so each server gets its own. With signerName set, `<signerName with / replaced by :>:` is prepended. Two installs with the same name fail on its ClusterRole's ownership
+    name: ""
+    ## @param bundlePublisher.k8sClusterTrustBundle.signerName Signer name set on the ClusterTrustBundle, e.g. example.org/spire. Kubernetes does not allow changing it on an existing ClusterTrustBundle. When set, the server is granted `attest` on that signer.
+    signerName: ""
+    ## @param bundlePublisher.k8sClusterTrustBundle.rbac.create Create the ClusterRole and ClusterRoleBinding that let the server manage the ClusterTrustBundle
+    rbac:
+      create: true
 
 dynamicRegistration:
   ## @param dynamicRegistration.enabled Deploys the sidecar helper for dynamic registration

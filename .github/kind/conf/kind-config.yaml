@@ -1,5 +1,13 @@
 kind: Cluster
 apiVersion: kind.x-k8s.io/v1alpha4
+# ClusterTrustBundle is beta and off by default in Kubernetes 1.33 to 1.36. Turn
+# it on so the spire-server k8s_clustertrustbundle BundlePublisher can publish.
+# It goes GA (certificates.k8s.io/v1) in 1.37; drop these once every version in
+# the test matrix serves it by default.
+featureGates:
+  ClusterTrustBundle: true
+runtimeConfig:
+  certificates.k8s.io/v1beta1/clustertrustbundles: "true"
 kubeadmConfigPatches:
   - |
     apiVersion: kubeadm.k8s.io/v1beta2
