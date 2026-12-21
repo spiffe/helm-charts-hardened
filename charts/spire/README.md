@@ -1,6 +1,6 @@
 # spire
 
-![Version: 0.31.1](https://img.shields.io/badge/Version-0.31.1-informational?style=flat-square) ![Type: application](https://img.shields.io/badge/Type-application-informational?style=flat-square) ![AppVersion: 1.16.1](https://img.shields.io/badge/AppVersion-1.16.1-informational?style=flat-square)
+![Version: 0.31.1](https://img.shields.io/badge/Version-0.31.1-informational?style=flat-square) ![Type: application](https://img.shields.io/badge/Type-application-informational?style=flat-square) ![AppVersion: 1.17.0](https://img.shields.io/badge/AppVersion-1.17.0-informational?style=flat-square)
 [![Development Phase](https://github.com/spiffe/spiffe/blob/main/.img/maturity/dev.svg)](https://github.com/spiffe/spiffe/blob/main/MATURITY.md#development)
 
 A Helm chart for deploying the complete Spire stack including: spire-server, spire-agent, spiffe-csi-driver, spiffe-oidc-discovery-provider and spire-controller-manager.
@@ -78,6 +78,10 @@ kubectl delete crds clusterfederatedtrustdomains.spire.spiffe.io clusterspiffeid
 ## Upgrade notes
 
 We only support upgrading one major/minor version at a time. Version skipping isn't supported. Please see <https://spiffe.io/docs/latest/spire-helm-charts-hardened-about/upgrading/> for details.
+
+### 0.32.X
+
+- The charts no longer set `caKeyType` on the SPIRE servers (previously `rsa-2048`, and `ec-p256` for the spire-nested bottom turtle HA servers), so SPIRE now picks its own default key types. SPIRE 1.17.0 defaults to `ec-p384` for the CA, JWT signing, workload X509-SVID and agent X509-SVID keys. Upgrading may therefore change the algorithms of your CA, JWT-SVIDs (for example RS256 to ES384) and X509-SVIDs. Make sure everything that validates your SVIDs or JWTs, such as OIDC federation with cloud providers, supports the new algorithms, and test the upgrade before running it in production. To keep the previous behavior, set `spire-server.caKeyType: rsa-2048`, and `spire-agent.workloadX509SVIDKeyType` to the type you need.
 
 ### 0.31.X
 

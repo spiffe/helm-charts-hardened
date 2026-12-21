@@ -1,6 +1,6 @@
 # spire
 
-![Version: 0.31.1](https://img.shields.io/badge/Version-0.31.1-informational?style=flat-square) ![Type: application](https://img.shields.io/badge/Type-application-informational?style=flat-square) ![AppVersion: 1.16.1](https://img.shields.io/badge/AppVersion-1.16.1-informational?style=flat-square)
+![Version: 0.31.1](https://img.shields.io/badge/Version-0.31.1-informational?style=flat-square) ![Type: application](https://img.shields.io/badge/Type-application-informational?style=flat-square) ![AppVersion: 1.17.0](https://img.shields.io/badge/AppVersion-1.17.0-informational?style=flat-square)
 [![Development Phase](https://github.com/spiffe/spiffe/blob/main/.img/maturity/dev.svg)](https://github.com/spiffe/spiffe/blob/main/MATURITY.md#development)
 
 A Helm chart for deploying the complete Spire stack including: spire-server, spire-agent, spiffe-csi-driver, spiffe-oidc-discovery-provider and spire-controller-manager.
@@ -74,6 +74,10 @@ kubectl delete crds clusterfederatedtrustdomains.spire.spiffe.io clusterspiffeid
 ## Upgrade notes
 
 We only support upgrading one major version at a time. Version skipping isn't supported.
+
+### 0.32.X
+
+- The chart no longer sets `caKeyType` on the SPIRE servers (previously `rsa-2048`, and `ec-p256` for the bottom turtle HA servers), so SPIRE now picks its own default key types. SPIRE 1.17.0 defaults to `ec-p384` for the CA, JWT signing, workload X509-SVID and agent X509-SVID keys. Upgrading may therefore change the algorithms of your CAs, JWT-SVIDs (for example RS256 to ES384) and X509-SVIDs. Make sure everything that validates your SVIDs or JWTs, such as OIDC federation with cloud providers, supports the new algorithms, and test the upgrade before running it in production. To keep the previous behavior, set `caKeyType` on each `*-spire-server` and `workloadX509SVIDKeyType` on each `*-spire-agent` to the types you need.
 
 ### 0.17.X
 
@@ -515,7 +519,6 @@ Now you can interact with the Spire agent socket from your own application. The 
 | Name                                                                                                                                   | Description                                              | Value                                                                         |
 | -------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------- | ----------------------------------------------------------------------------- |
 | `internal-spire-server-bottom-turtle-ha-a.nameOverride`                                                                                | Overrides the name of Spire server pods                  | `internal-server`                                                             |
-| `internal-spire-server-bottom-turtle-ha-a.caKeyType`                                                                                   | Key type to use for the ca                               | `ec-p256`                                                                     |
 | `internal-spire-server-bottom-turtle-ha-a.experimental.enabled`                                                                        | enable experimental features                             | `true`                                                                        |
 | `internal-spire-server-bottom-turtle-ha-a.experimental.agentSPIFFEIDAsSelector`                                                        | enable adding spiffe_id selectors to all agents          | `true`                                                                        |
 | `internal-spire-server-bottom-turtle-ha-a.dynamicRegistration.enabled`                                                                 | Enable dynamic registration                              | `true`                                                                        |
@@ -548,7 +551,6 @@ Now you can interact with the Spire agent socket from your own application. The 
 | Name                                                                                                                                   | Description                                                                                                                                             | Value                                                                         |
 | -------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------- |
 | `internal-spire-server-bottom-turtle-ha-b.nameOverride`                                                                                | Overrides the name of Spire server pods                                                                                                                 | `internal-server`                                                             |
-| `internal-spire-server-bottom-turtle-ha-b.caKeyType`                                                                                   | Key type to use for the ca                                                                                                                              | `ec-p256`                                                                     |
 | `internal-spire-server-bottom-turtle-ha-b.experimental.enabled`                                                                        | enable experimental features                                                                                                                            | `true`                                                                        |
 | `internal-spire-server-bottom-turtle-ha-b.experimental.agentSPIFFEIDAsSelector`                                                        | enable adding spiffe_id selectors to all agents                                                                                                         | `true`                                                                        |
 | `internal-spire-server-bottom-turtle-ha-b.dynamicRegistration.enabled`                                                                 | Enable dynamic registration                                                                                                                             | `true`                                                                        |
