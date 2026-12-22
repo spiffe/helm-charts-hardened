@@ -124,8 +124,8 @@ func renderedServerPlugin(objs map[string]string, kind, name string) map[string]
 	return nil
 }
 
-// renderedConf returns a subchart's JSON config file, such as agent.conf, from its configmap.
-func renderedConf(objs map[string]string, subchart, file string) map[string]any {
+// renderedConfigMapData returns the data of a subchart's first configmap that holds the file.
+func renderedConfigMapData(objs map[string]string, subchart, file string) map[string]string {
 	var configMap struct {
 		Data map[string]string `json:"data"`
 	}
@@ -133,8 +133,13 @@ func renderedConf(objs map[string]string, subchart, file string) map[string]any 
 	for configMap.Data[file] == "" {
 		Expect(decoder.Decode(&configMap)).Should(Succeed())
 	}
+	return configMap.Data
+}
+
+// renderedConf returns a subchart's JSON config file, such as agent.conf, from its configmap.
+func renderedConf(objs map[string]string, subchart, file string) map[string]any {
 	var config map[string]any
-	Expect(json.Unmarshal([]byte(configMap.Data[file]), &config)).Should(Succeed())
+	Expect(json.Unmarshal([]byte(renderedConfigMapData(objs, subchart, file)[file]), &config)).Should(Succeed())
 	return config
 }
 
@@ -549,6 +554,50 @@ spire-agent:
 `)
 			Expect(err).Should(Succeed())
 			Expect(objs["spire/charts/spire-agent/templates/daemonset.yaml"]).Should(ContainSubstring(`secretName: "sigstore-cred"`))
+		})
+		It("writes public keys next to agent.conf and passes their paths", func() {
+			objs, err := ValueStringRender(chart, `
+spire-agent:
+  workloadAttestors:
+    k8s:
+      sigstore:
+        enabled: true
+        registryReferrers: true
+        publicKeys:
+          - |
+            -----BEGIN PUBLIC KEY-----
+            first
+            -----END PUBLIC KEY-----
+          - |
+            -----BEGIN PUBLIC KEY-----
+            second
+            -----END PUBLIC KEY-----
+`)
+			Expect(err).Should(Succeed())
+			config := renderedConf(objs, "spire-agent", "agent.conf")
+			attestor := config["plugins"].(map[string]any)["WorkloadAttestor"].([]any)[0].(map[string]any)["k8s"]
+			sigstore := attestor.(map[string]any)["plugin_data"].(map[string]any)["sigstore"]
+			Expect(sigstore).Should(HaveKeyWithValue("registry_referrers", true))
+			Expect(sigstore).Should(HaveKeyWithValue("public_key_paths", []any{
+				"/opt/spire/conf/agent/sigstore-0.pub",
+				"/opt/spire/conf/agent/sigstore-1.pub",
+			}))
+			data := renderedConfigMapData(objs, "spire-agent", "agent.conf")
+			Expect(data).Should(HaveKeyWithValue("sigstore-0.pub", "-----BEGIN PUBLIC KEY-----\nfirst\n-----END PUBLIC KEY-----\n"))
+			Expect(data).Should(HaveKeyWithValue("sigstore-1.pub", "-----BEGIN PUBLIC KEY-----\nsecond\n-----END PUBLIC KEY-----\n"))
+		})
+		It("rejects public keys combined with allowed identities", func() {
+			_, err := ValueStringRender(chart, `
+spire-agent:
+  workloadAttestors:
+    k8s:
+      sigstore:
+        enabled: true
+        allowedIdentities:
+          https://accounts.google.com: [user@example.com]
+        publicKeys: [key]
+`)
+			Expect(err).Should(MatchError(ContainSubstring("publicKeys cannot be combined with allowedIdentities")))
 		})
 		It("rejects an unknown registry auth mode", func() {
 			_, err := ValueStringRender(chart, `
