@@ -2,12 +2,12 @@
   {
     "name": "kube-prometheus-stack",
     "repo": "https://prometheus-community.github.io/helm-charts",
-    "version": "93.9.0"
+    "version": "96.9.1"
   },
   {
     "name": "cert-manager",
     "repo": "https://charts.jetstack.io",
-    "version": "v1.21.3"
+    "version": "v1.22.0"
   },
   {
     "name": "ingress-nginx",
@@ -17,6 +17,6 @@
   {
     "name": "zot",
     "repo": "https://zotregistry.dev/helm-charts",
-    "version": "0.1.135"
+    "version": "0.2.2"
   }
 ]

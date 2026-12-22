@@ -2,7 +2,7 @@
   {
     "name": "mariadb",
     "registry": "docker.io/bitnamicharts/mariadb",
-    "version": "28.1.8"
+    "version": "28.1.9"
   },
   {
     "name": "postgresql",
@@ -12,6 +12,6 @@
   {
     "name": "envoy-gateway",
     "registry": "docker.io/envoyproxy/gateway-helm",
-    "version": "v1.10.0"
+    "version": "v1.10.1"
   }
 ]

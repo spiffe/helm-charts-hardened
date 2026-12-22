@@ -4,7 +4,7 @@ description: >
   A Helm chart to install spiffefs, a FUSE filesystem that delivers SPIFFE X.509 credentials to workloads as files.
 
 type: application
-version: 0.1.1
+version: 0.1.2
 appVersion: "0.6.0"
 keywords: ["spiffe", "spiffefs", "fuse"]
 home: https://github.com/spiffe/helm-charts-hardened/tree/main/charts/spiffefs
@@ -23,7 +23,7 @@ kubeVersion: ">=1.21.0-0"
 dependencies:
   - name: spire-lib
     repository: file://../spire-lib
-    version: 0.4.0
+    version: 0.4.1
 annotations:
   org.opencontainers.image.source: https://github.com/spiffe/helm-charts-hardened
   artifacthub.io/category: security
