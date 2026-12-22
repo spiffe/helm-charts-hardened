@@ -64,7 +64,9 @@ server:
   jwt_issuer: {{ include "spire-lib.jwt-issuer" . | quote }}
   audit_log_enabled: {{ .Values.auditLogEnabled }}
   disable_jwt_svids: {{ not .Values.jwtSVIDSupport }}
-  ca_key_type: {{ .Values.caKeyType | quote }}
+  {{- with .Values.caKeyType }}
+  ca_key_type: {{ . | quote }}
+  {{- end }}
   {{- with .Values.jwtKeyType }}
   jwt_key_type: {{ . | quote }}
   {{- end }}
@@ -467,6 +469,13 @@ plugins:
         {{- if eq (.enableTagBasedKeyDiscovery | toString) "true" }}
         enable_tag_based_key_discovery: true
         {{- end }}
+        {{- with .replicaRegions }}
+        {{- if has $.Values.keyManager.awsKMS.region . }}
+        {{- fail (printf "keyManager.awsKMS.replicaRegions must not include the primary region %s" $.Values.keyManager.awsKMS.region) }}
+        {{- end }}
+        replica_regions:
+          {{- toYaml . | nindent 10 }}
+        {{- end }}
   {{- end }}
   {{- end }}
 
@@ -820,7 +829,7 @@ health_checks:
 {{- if or (dig "telemetry" "prometheus" "enabled" .Values.telemetry.prometheus.enabled .Values.global) (and (dig "spire" "recommendations" "enabled" false .Values.global) (dig "spire" "recommendations" "prometheus" true .Values.global)) }}
 telemetry:
   - Prometheus:
-      - host: "0.0.0.0"
+      - host: {{ .Values.telemetry.prometheus.host | quote }}
         port: 9988
 {{- with .Values.telemetry.prometheus.tls }}
 {{- if eq .mode "spireSVID" }}
