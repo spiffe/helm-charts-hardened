@@ -781,7 +781,7 @@ internal-spire-server-bottom-turtle-ha-a:
   ## @param internal-spire-server-bottom-turtle-ha-a.nameOverride Overrides the name of Spire server pods
   nameOverride: internal-server
   ## @param internal-spire-server-bottom-turtle-ha-a.caKeyType Key type to use for the ca
-  caKeyType: ec-p256
+  caKeyType: ec-p384
   experimental:
     ## @param internal-spire-server-bottom-turtle-ha-a.experimental.enabled enable experimental features
     enabled: true
@@ -863,7 +863,7 @@ internal-spire-server-bottom-turtle-ha-b:
   ## @param internal-spire-server-bottom-turtle-ha-b.nameOverride Overrides the name of Spire server pods
   nameOverride: internal-server
   ## @param internal-spire-server-bottom-turtle-ha-b.caKeyType Key type to use for the ca
-  caKeyType: ec-p256
+  caKeyType: ec-p384
   experimental:
     ## @param internal-spire-server-bottom-turtle-ha-b.experimental.enabled enable experimental features
     enabled: true
