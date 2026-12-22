@@ -85,6 +85,22 @@ server:
   {{- if .Values.maxAttestedNodeInfoStaleness }}
   max_attested_node_info_staleness: {{ .Values.maxAttestedNodeInfoStaleness | quote }}
   {{- end }}
+  {{- with .Values.tlsConfig }}
+  {{- if or .minTLSVersion .cipherSuites .curvePreferences }}
+  tls_config:
+    {{- with .minTLSVersion }}
+    min_tls_version: {{ . | quote }}
+    {{- end }}
+    {{- with .cipherSuites }}
+    cipher_suites:
+      {{- toYaml . | nindent 6 }}
+    {{- end }}
+    {{- with .curvePreferences }}
+    curve_preferences:
+      {{- toYaml . | nindent 6 }}
+    {{- end }}
+  {{- end }}
+  {{- end }}
 
   ca_subject:
     - country: [{{ include "spire-server.ca-subject-country" . | quote }}]
@@ -267,6 +283,28 @@ plugins:
         {{- else }}
         hash_path: /run/spire/data/tpm-direct/hashes
         {{- end }}
+        {{- with .pve }}
+        {{- if eq (.enabled | toString) "true" }}
+        pve:
+          enabled: true
+          cluster:
+            {{- range .clusters }}
+            {{ .id }}:
+              {{- if .hosts }}
+              hosts:
+              {{- range .hosts }}
+                - {{ . }}
+              {{- end }}
+              {{- end }}
+              {{- if .port }}
+              port: {{ .port }}
+              {{- end }}
+              {{- if .expectedSpiffeID }}
+              expected_spiffe_id: {{ .expectedSpiffeID }}
+              {{- end }}
+            {{- end }}
+          {{- end }}
+          {{- end }}
   {{- end }}
   {{- end }}
   {{- with .Values.nodeAttestor.x509POP }}
@@ -303,6 +341,12 @@ plugins:
         {{-   $cn = printf "/%s" (include "spire-lib.cluster-name" $root) }}
         {{- end }}
         agent_path_template: {{ replace "${HELM_ADD_CLUSTER_NAME}" $cn $agentPathTemplate | quote }}
+        {{- end }}
+        {{- with .hashAlgorithm }}
+        {{-   if not (has . (list "sha256" "sha384")) }}
+        {{-     fail (printf "nodeAttestor.x509POP.hashAlgorithm must be sha256 or sha384, got: %s" .) }}
+        {{-   end }}
+        hash_algorithm: {{ . | quote }}
         {{- end }}
         {{- $groupTemplate := .groupTemplate }}
         {{- $allowedGroups := .allowedGroups | default list }}
@@ -530,7 +574,7 @@ plugins:
   {{- end }}
 
   {{- $externalK8sConfigMapClusters := default .Values.kubeConfigs .Values.bundlePublisher.externalK8sConfigMap.clusters }}
-  {{- if or .Values.bundlePublisher.awsRolesAnywhereTrustAnchor.enabled .Values.bundlePublisher.awsS3.enabled .Values.bundlePublisher.gcpCloudStorage.enabled .Values.bundlePublisher.k8sConfigMap.enabled (and .Values.bundlePublisher.externalK8sConfigMap.enabled (ne (len $externalK8sConfigMapClusters) 0)) }}
+  {{- if or .Values.bundlePublisher.awsRolesAnywhereTrustAnchor.enabled .Values.bundlePublisher.awsS3.enabled .Values.bundlePublisher.gcpCloudStorage.enabled .Values.bundlePublisher.k8sConfigMap.enabled .Values.bundlePublisher.k8sClusterTrustBundle.enabled (and .Values.bundlePublisher.externalK8sConfigMap.enabled (ne (len $externalK8sConfigMapClusters) 0)) }}
   BundlePublisher:
     {{- if or .Values.bundlePublisher.k8sConfigMap.enabled (and .Values.bundlePublisher.externalK8sConfigMap.enabled (ne (len $externalK8sConfigMapClusters) 0)) }}
     k8s_configmap:
@@ -595,6 +639,16 @@ plugins:
         bucket_name: {{ .Values.bundlePublisher.gcpCloudStorage.bucketName | quote }}
         object_name: {{ .Values.bundlePublisher.gcpCloudStorage.objectName | quote }}
         format: {{ .Values.bundlePublisher.gcpCloudStorage.format | quote }}
+    {{- end }}
+    {{- if .Values.bundlePublisher.k8sClusterTrustBundle.enabled }}
+    k8s_clustertrustbundle:
+      plugin_data:
+        clusters:
+          - chart-internal:
+              cluster_trust_bundle_name: {{ include "spire-server.cluster-trust-bundle-name" . | quote }}
+              {{- with .Values.bundlePublisher.k8sClusterTrustBundle.signerName }}
+              signer_name: {{ . | quote }}
+              {{- end }}
     {{- end }}
   {{- end }}
 

@@ -1,0 +1,20 @@
+{{- /*
+Fail if two enabled spire-servers in this release would publish the same
+ClusterTrustBundle. Across releases the ClusterRole named after the bundle
+catches that through Helm ownership, but Helm does not reject the same object
+rendered twice in one release, so check it here.
+*/ -}}
+{{- $seen := dict }}
+{{- range $alias, $sub := .Subcharts }}
+{{-   $ctb := dict }}
+{{-   with $sub.Values.bundlePublisher }}
+{{-     $ctb = .k8sClusterTrustBundle | default dict }}
+{{-   end }}
+{{-   if $ctb.enabled }}
+{{-     $name := include "spire-server.cluster-trust-bundle-name" $sub }}
+{{-     with get $seen $name }}
+{{-       fail (printf "%s and %s would both publish the ClusterTrustBundle %s. Give one a different bundlePublisher.k8sClusterTrustBundle.name or controllerManager.className." . $alias $name) }}
+{{-     end }}
+{{-     $_ := set $seen $name $alias }}
+{{-   end }}
+{{- end }}

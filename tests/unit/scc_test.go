@@ -255,5 +255,26 @@ spire-agent:
     seccompProfile:
       type: RuntimeDefault
 `),
+		Entry("with the agent on the host network", `
+global:
+  openshift: true
+spire-agent:
+  hostNetwork: true
+`),
+		Entry("with the agent reaching the kubelet on localhost", `
+global:
+  openshift: true
+spire-agent:
+  kubeletAddress:
+    mode: localhost
+`),
+		Entry("with a second agent DaemonSet on the host network", `
+global:
+  openshift: true
+spire-agent:
+  agents:
+    hostnet:
+      hostNetwork: true
+`),
 	)
 })

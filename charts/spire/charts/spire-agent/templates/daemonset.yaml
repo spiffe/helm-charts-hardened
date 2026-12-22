@@ -29,11 +29,7 @@
 {{- end }}
 {{- $resolvedMode := include "spire-agent.kubelet-address-mode-resolved" . }}
 {{- $cbh := or (eq $resolvedMode "hostname") (eq $resolvedMode "hostip") }}
-{{- $hostNetwork := not $cbh }}
-{{- $hostNetworkValue := .Values.hostNetwork | toString }}
-{{- if and (ne $hostNetworkValue "") (ne $hostNetworkValue "auto") }}
-{{-   $hostNetwork = eq $hostNetworkValue "true" }}
-{{- end }}
+{{- $hostNetwork := eq (include "spire-agent.host-network" .) "true" }}
 {{- $dnsPolicy := .Values.dnsPolicy }}
 {{- $sigstore := .Values.workloadAttestors.k8s.sigstore }}
 {{- $sigstoreSecret := "" }}
@@ -593,7 +589,9 @@ spec:
             - serviceAccountToken:
                 path: spire-agent
                 expirationSeconds: 7200
-                audience: spire-server
+                {{- with .Values.nodeAttestor.k8sPSAT.audience }}
+                audience: {{ . | quote }}
+                {{- end }}
         - name: spire-agent-socket-dir
           hostPath:
             path: {{ $socketPath | dir }}

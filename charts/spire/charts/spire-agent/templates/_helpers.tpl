@@ -169,6 +169,21 @@ Returns: localhost, hostname, hostip, or custom (never auto)
 {{- end }}
 
 {{/*
+Whether the agent DaemonSet uses the host network namespace.
+hostNetwork true/false wins; auto or empty turns it off when the agent reaches the kubelet by node hostname or IP.
+Returns: "true" or "false"
+*/}}
+{{- define "spire-agent.host-network" -}}
+{{-   $resolvedMode := include "spire-agent.kubelet-address-mode-resolved" . }}
+{{-   $hostNetwork := not (or (eq $resolvedMode "hostname") (eq $resolvedMode "hostip")) }}
+{{-   $hostNetworkValue := .Values.hostNetwork | toString }}
+{{-   if and (ne $hostNetworkValue "") (ne $hostNetworkValue "auto") }}
+{{-     $hostNetwork = eq $hostNetworkValue "true" }}
+{{-   end }}
+{{-   $hostNetwork }}
+{{- end }}
+
+{{/*
 Check if node_name_env should be set in workload attestor config
 Returns: "true" if we should set it, empty string otherwise
 */}}
