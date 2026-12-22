@@ -64,7 +64,7 @@ dependencies:
   version: 0.1.0
 - name: spire-identity-exchange
   repository: file://../spire-identity-exchange
-  version: 0.3.1
+  version: 0.4.0
 - name: spire-server
   repository: file://../spire/charts/spire-server
   version: 0.1.0
@@ -79,6 +79,6 @@ dependencies:
   version: 0.1.0
 - name: spire-identity-exchange
   repository: file://../spire-identity-exchange
-  version: 0.3.1
-digest: sha256:8bb7f0995e3397d606cbfe047e484925b28e9f839d2eff755d1561daea278dcc
-generated: "2026-12-21T17:00:29.743314-08:00"
+  version: 0.4.0
+digest: sha256:a6fbd0f3071d68d14eab64a48d8973ada5a8ade84b54d33fe43e49e7e768f8bf
+generated: "2026-12-22T06:19:20.483498-08:00"

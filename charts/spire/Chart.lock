@@ -37,9 +37,9 @@ dependencies:
   version: 0.1.0
 - name: spire-identity-exchange
   repository: file://../spire-identity-exchange
-  version: 0.3.1
+  version: 0.4.0
 - name: spiffefs
   repository: file://../spiffefs
   version: 0.1.2
-digest: sha256:3d6cce0a5f7bdf13768989e127ad0f3061313c2aa9d2f11a0f3dae04d1c7a613
-generated: "2026-12-21T17:00:29.20997-08:00"
+digest: sha256:7e7eface907a71b4d9514836126560d85dc3c151b60876b345589d07a1bdc0f2
+generated: "2026-12-22T06:19:20.14314-08:00"
