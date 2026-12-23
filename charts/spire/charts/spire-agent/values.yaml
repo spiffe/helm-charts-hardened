@@ -281,6 +281,8 @@ workloadAttestors:
       enabled: false
       ## @param workloadAttestors.k8s.sigstore.allowedIdentities [object] Maps OIDC provider URIs to lists of allowed subject regexes. Empty accepts any issuer.
       allowedIdentities: {}
+      ## @param workloadAttestors.k8s.sigstore.publicKeys [array] PEM keys for key-based signatures
+      publicKeys: []
       ## @param workloadAttestors.k8s.sigstore.skippedImages [array] Image IDs to skip during signature verification
       skippedImages: []
       ## @param workloadAttestors.k8s.sigstore.rekorURL Rekor transparency log URL. Empty uses the public Rekor instance.
@@ -291,6 +293,8 @@ workloadAttestors:
       ignoreAttestations: false
       ## @param workloadAttestors.k8s.sigstore.ignoreSCT Skip Signed Certificate Timestamp verification
       ignoreSCT: false
+      ## @param workloadAttestors.k8s.sigstore.registryReferrers Also find signatures through OCI 1.1 referrers
+      registryReferrers: false
       registryAuth:
         ## @param workloadAttestors.k8s.sigstore.registryAuth.mode Registry auth for reading signatures: `none`, `podPullSecret` (first agent imagePullSecrets entry) or `pullSecret`
         mode: none
