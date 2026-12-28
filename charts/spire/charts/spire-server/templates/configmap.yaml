@@ -63,6 +63,9 @@ server:
   {{- end }}
   jwt_issuer: {{ include "spire-lib.jwt-issuer" . | quote }}
   audit_log_enabled: {{ .Values.auditLogEnabled }}
+  {{- if .Values.auditLogExcludeAgentSync }}
+  audit_log_exclude_agent_sync: true
+  {{- end }}
   disable_jwt_svids: {{ not .Values.jwtSVIDSupport }}
   {{- with .Values.caKeyType }}
   ca_key_type: {{ . | quote }}

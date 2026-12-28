@@ -269,6 +269,8 @@ dataStore:
 adminIDs: []
 ## @param auditLogEnabled If true, enables audit logging
 auditLogEnabled: false
+## @param auditLogExcludeAgentSync Omit successful agent sync reads from the audit log
+auditLogExcludeAgentSync: false
 ## @param logLevel The log level, valid values are "debug", "info", "warn", and "error"
 logLevel: info
 ## @param logFormat The log format, valid values are "text" and "json"

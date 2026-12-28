@@ -563,6 +563,24 @@ spire-agent:
 			Expect(err).Should(MatchError(ContainSubstring("registryAuth.mode")))
 		})
 	})
+	Describe("spire-server.auditLogExcludeAgentSync", func() {
+		It("omits the option by default", func() {
+			objs, err := ValueStringRender(chart, ``)
+			Expect(err).Should(Succeed())
+			Expect(renderedConf(objs, "spire-server", "server.conf")["server"]).ShouldNot(HaveKey("audit_log_exclude_agent_sync"))
+		})
+		It("excludes agent sync records from the audit log", func() {
+			objs, err := ValueStringRender(chart, `
+spire-server:
+  auditLogEnabled: true
+  auditLogExcludeAgentSync: true
+`)
+			Expect(err).Should(Succeed())
+			server := renderedConf(objs, "spire-server", "server.conf")["server"]
+			Expect(server).Should(HaveKeyWithValue("audit_log_enabled", true))
+			Expect(server).Should(HaveKeyWithValue("audit_log_exclude_agent_sync", true))
+		})
+	})
 	Describe("spire-server.nodeAttestor.x509POP.hashAlgorithm", func() {
 		It("sets the x509pop hash algorithm", func() {
 			objs, err := ValueStringRender(chart, `
