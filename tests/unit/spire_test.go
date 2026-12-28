@@ -38,6 +38,16 @@ type renderedDocument struct {
 	Webhooks []renderedWebhook `json:"webhooks"`
 }
 
+// Aliases and tags only apply once dependencies are processed, as helm does.
+func nestedRender(values string) (map[string]string, error) {
+	nested, err := helmloader.Load("../../charts/spire-nested")
+	Expect(err).Should(Succeed())
+	v, err := helmutil.ReadValues([]byte(values))
+	Expect(err).Should(Succeed())
+	Expect(helmutil.ProcessDependenciesWithMerge(nested, v)).Should(Succeed())
+	return ValueStringRender(nested, values)
+}
+
 func decodeRenderedDocuments(rendered string) ([]renderedDocument, error) {
 	decoder := yamlutil.NewYAMLOrJSONDecoder(strings.NewReader(rendered), 4096)
 	var documents []renderedDocument
@@ -718,15 +728,6 @@ external-spire-server:
     k8sClusterTrustBundle:
       enabled: true
 `
-			// Aliases and tags only apply once dependencies are processed, as helm does.
-			nestedRender := func(values string) (map[string]string, error) {
-				nested, err := helmloader.Load("../../charts/spire-nested")
-				Expect(err).Should(Succeed())
-				v, err := helmutil.ReadValues([]byte(values))
-				Expect(err).Should(Succeed())
-				Expect(helmutil.ProcessDependenciesWithMerge(nested, v)).Should(Succeed())
-				return ValueStringRender(nested, values)
-			}
 			bundleNames := func(objs map[string]string) []string {
 				var names []string
 				for _, alias := range []string{"root-spire-server", "internal-spire-server", "external-spire-server"} {
@@ -757,6 +758,87 @@ external-spire-server:
 				Expect(err).Should(MatchError(ContainSubstring("would both publish the ClusterTrustBundle spire-mgmt-root-server")))
 			})
 		})
+	})
+	Describe("spire-nested agent service accounts", func() {
+		const nestedRoot = `
+tags:
+  nestedRoot: true
+`
+		DescribeTable("rejects an agent that its server does not allow",
+			func(values, message string) {
+				_, err := nestedRender(nestedRoot + values)
+				Expect(err).Should(MatchError(ContainSubstring(message)))
+			},
+			Entry("upstream agent", `
+upstream-spire-agent:
+  serviceAccount:
+    name: my-agent
+`, "my-agent, which root-spire-server does not allow"),
+			Entry("downstream agent", `
+downstream-spire-agent-full:
+  serviceAccount:
+    name: my-agent
+`, "my-agent, which internal-spire-server does not allow"),
+			Entry("upstream agent in another namespace", `
+upstream-spire-agent:
+  namespaceOverride: other
+`, "other:spire-agent-upstream, which root-spire-server does not allow"),
+		)
+		DescribeTable("renders",
+			func(values string) {
+				_, err := nestedRender(nestedRoot + values)
+				Expect(err).Should(Succeed())
+			},
+			Entry("the default service accounts", ""),
+			Entry("a renamed agent that the server allows", `
+upstream-spire-agent:
+  serviceAccount:
+    name: my-agent
+root-spire-server:
+  nodeAttestor:
+    k8sPSAT:
+      serviceAccountAllowList: ["my-agent"]
+`),
+			Entry("a renamed agent that uses another server", `
+upstream-spire-agent:
+  serviceAccount:
+    name: my-agent
+  server:
+    address: spire.example.org
+`),
+			Entry("a renamed agent whose server runs outside the chart", `
+upstream-spire-agent:
+  serviceAccount:
+    name: my-agent
+root-spire-server:
+  externalServer: true
+`),
+			Entry("a renamed agent whose server is in another namespace", `
+upstream-spire-agent:
+  serviceAccount:
+    name: my-agent
+  server:
+    namespaceOverride: other
+`),
+			Entry("a renamed upstream agent with a global upstream address", `
+global:
+  spire:
+    upstreamSpireAddress: spire.example.org
+upstream-spire-agent:
+  serviceAccount:
+    name: my-agent
+`),
+			Entry("a renamed agent that does not use k8s_psat", `
+upstream-spire-agent:
+  serviceAccount:
+    name: my-agent
+  nodeAttestor:
+    k8sPSAT:
+      enabled: false
+    httpChallenge:
+      enabled: true
+`),
+		)
 	})
 	Describe("spire-server.bundlePublisher.externalK8sConfigMap.format", func() {
 		It("names an oidc_jwks external bundle key bundle.jwks", func() {
