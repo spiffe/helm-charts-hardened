@@ -1,0 +1,10 @@
+# Checks that SPIRE parses the k8s_clustertrustbundle BundlePublisher config the
+# chart renders: its clusters block comes out of the YAML to JSON conversion.
+# The plugin's Configure only decodes the config and builds an in-cluster client,
+# so the server becoming ready means the config loaded. Publishing itself needs
+# the ClusterTrustBundle API, which kind does not serve by default
+spire-server:
+  bundlePublisher:
+    k8sClusterTrustBundle:
+      enabled: true
+      signerName: example.org/spire

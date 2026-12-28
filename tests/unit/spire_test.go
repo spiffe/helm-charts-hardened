@@ -132,6 +132,37 @@ func addedCapabilities(rendered, container string) []string {
 	return adds
 }
 
+func renderedServerPlugin(objs map[string]string, kind, name string) map[string]any {
+	var configMap struct {
+		Data map[string]string `json:"data"`
+	}
+	rendered := objs["spire/charts/spire-server/templates/configmap.yaml"]
+	Expect(yamlutil.NewYAMLOrJSONDecoder(strings.NewReader(rendered), 4096).Decode(&configMap)).Should(Succeed())
+	var config map[string]any
+	Expect(json.Unmarshal([]byte(configMap.Data["server.conf"]), &config)).Should(Succeed())
+	for _, p := range config["plugins"].(map[string]any)[kind].([]any) {
+		if data, ok := p.(map[string]any)[name]; ok {
+			return data.(map[string]any)["plugin_data"].(map[string]any)
+		}
+	}
+	Fail(fmt.Sprintf("plugin %s %s not found", kind, name))
+	return nil
+}
+
+// renderedConf returns a subchart's JSON config file, such as agent.conf, from its configmap.
+func renderedConf(objs map[string]string, subchart, file string) map[string]any {
+	var configMap struct {
+		Data map[string]string `json:"data"`
+	}
+	decoder := yamlutil.NewYAMLOrJSONDecoder(strings.NewReader(objs["spire/charts/"+subchart+"/templates/configmap.yaml"]), 4096)
+	for configMap.Data[file] == "" {
+		Expect(decoder.Decode(&configMap)).Should(Succeed())
+	}
+	var config map[string]any
+	Expect(json.Unmarshal([]byte(configMap.Data[file]), &config)).Should(Succeed())
+	return config
+}
+
 var _ = Describe("Spire", func() {
 	chart, err := helmloader.Load("../../charts/spire")
 	Expect(err).Should(Succeed())
@@ -148,14 +179,18 @@ var _ = Describe("Spire", func() {
 				Server map[string]any `json:"server"`
 			}
 			Expect(json.Unmarshal([]byte(configMap.Data["server.conf"]), &config)).Should(Succeed())
-			Expect(config.Server).Should(HaveKeyWithValue("ca_key_type", caKeyType))
+			if caKeyType == "" {
+				Expect(config.Server).ShouldNot(HaveKey("ca_key_type"))
+			} else {
+				Expect(config.Server).Should(HaveKeyWithValue("ca_key_type", caKeyType))
+			}
 			if jwtKeyType == "" {
 				Expect(config.Server).ShouldNot(HaveKey("jwt_key_type"))
 			} else {
 				Expect(config.Server).Should(HaveKeyWithValue("jwt_key_type", jwtKeyType))
 			}
 		},
-			Entry("default inheritance", "", "rsa-2048", ""),
+			Entry("SPIRE defaults", "", "", ""),
 			Entry("custom CA inheritance with an empty override", "spire-server:\n  caKeyType: ec-p384\n  jwtKeyType: \"\"", "ec-p384", ""),
 			Entry("independent JWT key type", "spire-server:\n  caKeyType: rsa-4096\n  jwtKeyType: ec-p256", "rsa-4096", "ec-p256"),
 		)
@@ -337,6 +372,78 @@ spire-server:
 			Expect(notes).Should(ContainSubstring("\"enable_tag_based_key_discovery\": true"))
 		})
 	})
+	Describe("spire-server.keyManager.awsKMS.replicaRegions", func() {
+		base := `
+spire-server:
+  keyManager:
+    disk:
+      enabled: false
+    awsKMS:
+      enabled: true
+      region: us-east-1
+      keyIdentifierValue:
+        enabled: true
+        identifier: server-a
+`
+		It("leaves replica_regions out by default", func() {
+			objs, err := ValueStringRender(chart, base)
+			Expect(err).Should(Succeed())
+			Expect(renderedServerPlugin(objs, "KeyManager", "aws_kms")).ShouldNot(HaveKey("replica_regions"))
+		})
+		It("renders replica_regions", func() {
+			objs, err := ValueStringRender(chart, base+"      replicaRegions: [us-west-2, eu-west-1]\n")
+			Expect(err).Should(Succeed())
+			Expect(renderedServerPlugin(objs, "KeyManager", "aws_kms")).Should(HaveKeyWithValue("replica_regions", []any{"us-west-2", "eu-west-1"}))
+		})
+		It("rejects the primary region as a replica", func() {
+			_, err := ValueStringRender(chart, base+"      replicaRegions: [us-east-1]\n")
+			Expect(err).Should(MatchError(ContainSubstring("must not include the primary region us-east-1")))
+		})
+	})
+	Describe("spiffe-oidc-discovery-provider.config.spiffeBundleEndpoint.enabled", func() {
+		conf := func(values string) map[string]any {
+			objs, err := ValueStringRender(chart, values)
+			Expect(err).Should(Succeed())
+			return renderedConf(objs, "spiffe-oidc-discovery-provider", "oidc-discovery-provider.conf")
+		}
+		It("is off by default", func() {
+			Expect(conf("")).ShouldNot(HaveKey("enable_spiffe_bundle_endpoint"))
+		})
+		It("turns on the /spiffe/bundle endpoint", func() {
+			Expect(conf("spiffe-oidc-discovery-provider:\n  config:\n    spiffeBundleEndpoint:\n      enabled: true\n")).Should(HaveKeyWithValue("enable_spiffe_bundle_endpoint", true))
+		})
+	})
+	Describe("spire-agent.allowPIDFDUIDGIDMismatch", func() {
+		It("is off by default", func() {
+			objs, err := ValueStringRender(chart, "")
+			Expect(err).Should(Succeed())
+			Expect(renderedConf(objs, "spire-agent", "agent.conf")["agent"]).ShouldNot(HaveKey("allow_pidfd_uid_gid_mismatch"))
+		})
+		It("renders allow_pidfd_uid_gid_mismatch", func() {
+			objs, err := ValueStringRender(chart, "spire-agent:\n  allowPIDFDUIDGIDMismatch: true\n")
+			Expect(err).Should(Succeed())
+			Expect(renderedConf(objs, "spire-agent", "agent.conf")["agent"]).Should(HaveKeyWithValue("allow_pidfd_uid_gid_mismatch", true))
+		})
+		It("rejects it with the unix workload attestor", func() {
+			_, err := ValueStringRender(chart, "spire-agent:\n  allowPIDFDUIDGIDMismatch: true\n  workloadAttestors:\n    unix:\n      enabled: true\n")
+			Expect(err).Should(MatchError(ContainSubstring("unsafe with workloadAttestors.unix")))
+		})
+	})
+	Describe("spire-server.telemetry.prometheus.host", func() {
+		host := func(values string) any {
+			objs, err := ValueStringRender(chart, "spire-server:\n  telemetry:\n    prometheus:\n      enabled: true\n"+values)
+			Expect(err).Should(Succeed())
+			telemetry := renderedConf(objs, "spire-server", "server.conf")["telemetry"].([]any)
+			prom := telemetry[0].(map[string]any)["Prometheus"].([]any)
+			return prom[0].(map[string]any)["host"]
+		}
+		It("listens on all IPv4 addresses by default", func() {
+			Expect(host("")).Should(Equal("0.0.0.0"))
+		})
+		It("accepts an IPv6 host", func() {
+			Expect(host("      host: \"::\"\n")).Should(Equal("::"))
+		})
+	})
 	Describe("spire-server.keyManager.awsKMS checks", func() {
 		base := "spire-server:\n  keyManager:\n    disk:\n      enabled: false\n    awsKMS:\n      enabled: true\n      region: us-west-2\n"
 		It("requires a key identifier option", func() {
@@ -481,6 +588,217 @@ spire-agent:
 			Expect(err).Should(MatchError(ContainSubstring("registryAuth.mode")))
 		})
 	})
+	Describe("spire-server.nodeAttestor.x509POP.hashAlgorithm", func() {
+		It("sets the x509pop hash algorithm", func() {
+			objs, err := ValueStringRender(chart, `
+spire-server:
+  nodeAttestor:
+    x509POP:
+      enabled: true
+      hashAlgorithm: sha384
+`)
+			Expect(err).Should(Succeed())
+			Expect(renderedServerPlugin(objs, "NodeAttestor", "x509pop")).Should(HaveKeyWithValue("hash_algorithm", "sha384"))
+		})
+		It("rejects an unknown x509pop hash algorithm", func() {
+			_, err := ValueStringRender(chart, `
+spire-server:
+  nodeAttestor:
+    x509POP:
+      enabled: true
+      hashAlgorithm: SHA384
+`)
+			Expect(err).Should(MatchError(ContainSubstring("hashAlgorithm must be sha256 or sha384")))
+		})
+	})
+	Describe("spire-server.bundlePublisher.k8sClusterTrustBundle", func() {
+		roles := func(objs map[string]string) string {
+			return objs["spire/charts/spire-server/templates/roles.yaml"]
+		}
+		bundleName := func(objs map[string]string) any {
+			data := renderedServerPlugin(objs, "BundlePublisher", "k8s_clustertrustbundle")
+			clusters := data["clusters"].([]any)
+			Expect(clusters).Should(HaveLen(1))
+			return clusters[0].(map[string]any)["chart-internal"].(map[string]any)["cluster_trust_bundle_name"]
+		}
+		It("names the ClusterTrustBundle after the controller manager className", func() {
+			objs, err := ValueStringRender(chart, `
+spire-server:
+  bundlePublisher:
+    k8sClusterTrustBundle:
+      enabled: true
+`)
+			Expect(err).Should(Succeed())
+			data := renderedServerPlugin(objs, "BundlePublisher", "k8s_clustertrustbundle")
+			Expect(data["clusters"]).Should(Equal([]any{map[string]any{
+				"chart-internal": map[string]any{"cluster_trust_bundle_name": "spire-server-spire"},
+			}}))
+			Expect(roles(objs)).Should(ContainSubstring(`name: "spire-clustertrustbundle:spire-server-spire"`))
+			Expect(roles(objs)).Should(ContainSubstring(`resourceNames: ["spire-server-spire"]`))
+			Expect(roles(objs)).ShouldNot(ContainSubstring("signers"))
+		})
+		It("follows controllerManager.className", func() {
+			objs, err := ValueStringRender(chart, `
+spire-server:
+  controllerManager:
+    className: blue
+  bundlePublisher:
+    k8sClusterTrustBundle:
+      enabled: true
+`)
+			Expect(err).Should(Succeed())
+			Expect(bundleName(objs)).Should(Equal("blue"))
+		})
+		It("prefixes the name with the signer and grants attest on it", func() {
+			objs, err := ValueStringRender(chart, `
+spire-server:
+  bundlePublisher:
+    k8sClusterTrustBundle:
+      enabled: true
+      signerName: example.org/spire
+`)
+			Expect(err).Should(Succeed())
+			data := renderedServerPlugin(objs, "BundlePublisher", "k8s_clustertrustbundle")
+			Expect(data["clusters"]).Should(Equal([]any{map[string]any{
+				"chart-internal": map[string]any{
+					"cluster_trust_bundle_name": "example.org:spire:spire-server-spire",
+					"signer_name":               "example.org/spire",
+				},
+			}}))
+			Expect(roles(objs)).Should(ContainSubstring(`name: "spire-clustertrustbundle:example.org:spire:spire-server-spire"`))
+			Expect(roles(objs)).Should(ContainSubstring(`resourceNames: ["example.org:spire:spire-server-spire"]`))
+			Expect(roles(objs)).Should(ContainSubstring(`resourceNames: ["example.org/spire"]`))
+			Expect(roles(objs)).Should(ContainSubstring("attest"))
+		})
+		It("uses the name override after the signer prefix", func() {
+			objs, err := ValueStringRender(chart, `
+spire-server:
+  bundlePublisher:
+    k8sClusterTrustBundle:
+      enabled: true
+      name: shared
+      signerName: example.org/spire
+`)
+			Expect(err).Should(Succeed())
+			Expect(bundleName(objs)).Should(Equal("example.org:spire:shared"))
+			Expect(roles(objs)).Should(ContainSubstring(`name: "spire-clustertrustbundle:example.org:spire:shared"`))
+		})
+		It("rejects a name that is not a valid ClusterTrustBundle name", func() {
+			_, err := ValueStringRender(chart, `
+spire-server:
+  bundlePublisher:
+    k8sClusterTrustBundle:
+      enabled: true
+      name: example.org:spire:bundle
+`)
+			Expect(err).Should(MatchError(ContainSubstring("signer prefix is added for you")))
+		})
+		It("accepts a signer with a dotted path", func() {
+			objs, err := ValueStringRender(chart, `
+spire-server:
+  bundlePublisher:
+    k8sClusterTrustBundle:
+      enabled: true
+      signerName: spire.example.org/spire-server.main
+`)
+			Expect(err).Should(Succeed())
+			Expect(bundleName(objs)).Should(Equal("spire.example.org:spire-server.main:spire-server-spire"))
+		})
+		It("rejects signer names Kubernetes does not accept", func() {
+			for _, signer := range []string{
+				"spire",                                // no '/'
+				"example.org/a/b",                      // more than one '/'
+				"example/spire",                        // single label domain
+				"Example.org/spire",                    // uppercase
+				"example.org/",                         // empty path
+				"example.org/Spire",                    // uppercase path
+				"prod_eu.example.org/ca",               // underscore
+				strings.Repeat("a", 64) + ".org/spire", // label over 63
+			} {
+				_, err := ValueStringRender(chart, `
+spire-server:
+  bundlePublisher:
+    k8sClusterTrustBundle:
+      enabled: true
+      signerName: "`+signer+`"
+`)
+				Expect(err).Should(MatchError(ContainSubstring("signerName must be")), signer)
+			}
+		})
+		Context("in spire-nested", func() {
+			nestedValues := `
+tags:
+  nestedRoot: true
+root-spire-server:
+  bundlePublisher:
+    k8sClusterTrustBundle:
+      enabled: true
+internal-spire-server:
+  bundlePublisher:
+    k8sClusterTrustBundle:
+      enabled: true
+external-spire-server:
+  enabled: true
+  bundlePublisher:
+    k8sClusterTrustBundle:
+      enabled: true
+`
+			// Aliases and tags only apply once dependencies are processed, as helm does.
+			nestedRender := func(values string) (map[string]string, error) {
+				nested, err := helmloader.Load("../../charts/spire-nested")
+				Expect(err).Should(Succeed())
+				v, err := helmutil.ReadValues([]byte(values))
+				Expect(err).Should(Succeed())
+				Expect(helmutil.ProcessDependenciesWithMerge(nested, v)).Should(Succeed())
+				return ValueStringRender(nested, values)
+			}
+			bundleNames := func(objs map[string]string) []string {
+				var names []string
+				for _, alias := range []string{"root-spire-server", "internal-spire-server", "external-spire-server"} {
+					roles := objs["spire-nested/charts/"+alias+"/templates/roles.yaml"]
+					for _, line := range strings.Split(roles, "\n") {
+						if strings.Contains(line, `name: "spire-clustertrustbundle:`) {
+							names = append(names, strings.TrimSpace(line))
+							break
+						}
+					}
+				}
+				return names
+			}
+			It("gives each server its own ClusterTrustBundle by default", func() {
+				objs, err := nestedRender(nestedValues)
+				Expect(err).Should(Succeed())
+				Expect(bundleNames(objs)).Should(Equal([]string{
+					`name: "spire-clustertrustbundle:spire-mgmt-root-server"`,
+					`name: "spire-clustertrustbundle:spire-server-spire"`,
+					`name: "spire-clustertrustbundle:spire-mgmt-external-server"`,
+				}))
+			})
+			It("rejects two servers publishing the same ClusterTrustBundle", func() {
+				_, err := nestedRender(nestedValues + `
+  controllerManager:
+    className: spire-mgmt-root-server
+`)
+				Expect(err).Should(MatchError(ContainSubstring("would both publish the ClusterTrustBundle spire-mgmt-root-server")))
+			})
+		})
+	})
+	Describe("spire-server.bundlePublisher.externalK8sConfigMap.format", func() {
+		It("names an oidc_jwks external bundle key bundle.jwks", func() {
+			objs, err := ValueStringRender(chart, `
+spire-server:
+  kubeConfigs:
+    other:
+      kubeConfigBase64: e30=
+  bundlePublisher:
+    externalK8sConfigMap:
+      defaults:
+        format: oidc_jwks
+`)
+			Expect(err).Should(Succeed())
+			Expect(objs["spire/charts/spire-server/templates/configmap.yaml"]).Should(ContainSubstring(`bundle.jwks`))
+		})
+	})
 	Describe("spire-agent.workloadAttestors.k8s.kubeletFineGrainedAuthz", func() {
 		It("grants nodes/proxy by default", func() {
 			objs, err := ValueStringRender(chart, ``)
@@ -590,6 +908,31 @@ spire-agent:
 			Expect(err).Should(Succeed())
 			notes := objs["spire/charts/spire-agent/templates/configmap.yaml"]
 			Expect(notes).Should(ContainSubstring("join_token"))
+		})
+	})
+	Describe("spire-agent.agentSVIDKeyType", func() {
+		It("omits agent_svid_key_type when unset", func() {
+			objs, err := ValueStringRender(chart, "")
+			Expect(err).Should(Succeed())
+			cm := objs["spire/charts/spire-agent/templates/configmap.yaml"]
+			Expect(cm).ShouldNot(ContainSubstring("agent_svid_key_type"))
+		})
+		It("sets agent_svid_key_type when configured", func() {
+			objs, err := ValueStringRender(chart, `
+spire-agent:
+  agentSVIDKeyType: ec-p384
+`)
+			Expect(err).Should(Succeed())
+			cm := objs["spire/charts/spire-agent/templates/configmap.yaml"]
+			Expect(cm).Should(ContainSubstring(`"agent_svid_key_type": "ec-p384"`))
+		})
+		It("rejects invalid agentSVIDKeyType", func() {
+			_, err := ValueStringRender(chart, `
+spire-agent:
+  agentSVIDKeyType: invalid-key
+`)
+			Expect(err).Should(HaveOccurred())
+			Expect(err.Error()).Should(ContainSubstring("agentSVIDKeyType must be one of [rsa-2048, rsa-4096, ec-p256, ec-p384, ml-dsa-44, ml-dsa-65, ml-dsa-87], got: invalid-key"))
 		})
 	})
 	Describe("spire-agent.workloadX509SVIDKeyType", func() {
@@ -1809,6 +2152,113 @@ spiffe-csi-driver:
 			Expect(objs[csiTmpl]).ShouldNot(ContainSubstring("argocd.argoproj.io/sync-wave"))
 		})
 	})
+	Describe("spire-server namespace PSA on OpenShift", func() {
+		nsTmpl := "spire/templates/namespaces.yaml"
+		It("enforces restricted PSA on vanilla Kubernetes", func() {
+			objs, err := ValueStringRender(chart, `
+global:
+  spire:
+    recommendations:
+      enabled: true
+      strictMode: false
+    namespaces:
+      server:
+        create: true
+`)
+			Expect(err).Should(Succeed())
+			Expect(objs[nsTmpl]).Should(ContainSubstring("pod-security.kubernetes.io/enforce: restricted"))
+			Expect(objs[nsTmpl]).ShouldNot(ContainSubstring("security.openshift.io/scc.podSecurityLabelSync"))
+		})
+		It("defaults to privileged PSA on OpenShift when OIDC is enabled", func() {
+			objs, err := ValueStringRender(chart, `
+global:
+  openshift: true
+  spire:
+    recommendations:
+      enabled: true
+      strictMode: false
+    namespaces:
+      server:
+        create: true
+`)
+			Expect(err).Should(Succeed())
+			Expect(objs[nsTmpl]).Should(ContainSubstring("pod-security.kubernetes.io/enforce: privileged"))
+			Expect(objs[nsTmpl]).Should(ContainSubstring(`security.openshift.io/scc.podSecurityLabelSync: "false"`))
+		})
+		It("keeps restricted PSA on OpenShift when no CSI-mounting server workloads are enabled", func() {
+			objs, err := ValueStringRender(chart, `
+global:
+  openshift: true
+  spire:
+    recommendations:
+      enabled: true
+      strictMode: false
+    namespaces:
+      server:
+        create: true
+spiffe-oidc-discovery-provider:
+  enabled: false
+`)
+			Expect(err).Should(Succeed())
+			Expect(objs[nsTmpl]).Should(ContainSubstring("pod-security.kubernetes.io/enforce: restricted"))
+			Expect(objs[nsTmpl]).Should(ContainSubstring(`security.openshift.io/scc.podSecurityLabelSync: "false"`))
+		})
+		It("defaults to privileged PSA on OpenShift when upstream is enabled with OIDC disabled", func() {
+			objs, err := ValueStringRender(chart, `
+global:
+  openshift: true
+  spire:
+    recommendations:
+      enabled: true
+      strictMode: false
+    namespaces:
+      server:
+        create: true
+spiffe-oidc-discovery-provider:
+  enabled: false
+upstream:
+  enabled: true
+`)
+			Expect(err).Should(Succeed())
+			Expect(objs[nsTmpl]).Should(ContainSubstring("pod-security.kubernetes.io/enforce: privileged"))
+		})
+		It("defaults to privileged PSA on OpenShift when spire-identity-exchange is enabled with OIDC disabled", func() {
+			objs, err := ValueStringRender(chart, `
+global:
+  openshift: true
+  spire:
+    recommendations:
+      enabled: true
+      strictMode: false
+    namespaces:
+      server:
+        create: true
+spiffe-oidc-discovery-provider:
+  enabled: false
+spire-identity-exchange:
+  enabled: true
+`)
+			Expect(err).Should(Succeed())
+			Expect(objs[nsTmpl]).Should(ContainSubstring("pod-security.kubernetes.io/enforce: privileged"))
+		})
+		It("allows explicit server namespace label overrides to take precedence", func() {
+			objs, err := ValueStringRender(chart, `
+global:
+  openshift: true
+  spire:
+    recommendations:
+      enabled: true
+      strictMode: false
+    namespaces:
+      server:
+        create: true
+        labels:
+          pod-security.kubernetes.io/enforce: restricted
+`)
+			Expect(err).Should(Succeed())
+			Expect(objs[nsTmpl]).Should(ContainSubstring("pod-security.kubernetes.io/enforce: restricted"))
+		})
+	})
 	Describe("spire-server.externalServerSubject", func() {
 		It("binds the external server's downstream RBAC to a ServiceAccount subject", func() {
 			objs, err := ValueStringRender(chart, `
@@ -2356,6 +2806,78 @@ spire-server:
 			serverResource := objs["spire/charts/spire-server/templates/server-resource.yaml"]
 			Expect(serverResource).Should(ContainSubstring("name: RODBPW"))
 			Expect(serverResource).Should(ContainSubstring("name: my-ro-db-secret"))
+		})
+	})
+	Describe("spire-server.dataStore.sql.azure_postgres", func() {
+		It("renders the Entra ID datastore type with workload identity and no password", func() {
+			objs, err := ValueStringRender(chart, `
+spire-server:
+  dataStore:
+    sql:
+      databaseType: azure_postgres
+      host: spire.postgres.database.azure.com
+      username: spire-server
+      options:
+        - sslmode: verify-full
+      rootCAPath: /run/spire/db-ca/ca.pem
+`)
+			Expect(err).Should(Succeed())
+			configMap := objs["spire/charts/spire-server/templates/configmap.yaml"]
+			Expect(configMap).Should(ContainSubstring(`"azure_postgres"`))
+			Expect(configMap).Should(ContainSubstring(`"auth_type": "workload_identity"`))
+			Expect(configMap).Should(ContainSubstring("host=spire.postgres.database.azure.com port=5432 sslmode=verify-full sslrootcert=/run/spire/db-ca/ca.pem"))
+			Expect(configMap).ShouldNot(ContainSubstring("password="))
+			Expect(objs["spire/charts/spire-server/templates/secret.yaml"]).
+				ShouldNot(ContainSubstring("kind: Secret"))
+			Expect(objs["spire/charts/spire-server/templates/server-resource.yaml"]).
+				ShouldNot(ContainSubstring("name: DBPW"))
+		})
+
+		It("passes the client ID for a user-assigned managed identity", func() {
+			objs, err := ValueStringRender(chart, `
+spire-server:
+  dataStore:
+    sql:
+      databaseType: azure_postgres
+      host: spire.postgres.database.azure.com
+      username: spire-server
+      azure:
+        authType: user_managed_identity
+        clientID: 11111111-1111-1111-1111-111111111111
+`)
+			Expect(err).Should(Succeed())
+			configMap := objs["spire/charts/spire-server/templates/configmap.yaml"]
+			Expect(configMap).Should(ContainSubstring(`"auth_type": "user_managed_identity"`))
+			Expect(configMap).Should(ContainSubstring(`"client_id": "11111111-1111-1111-1111-111111111111"`))
+		})
+
+		It("rejects a password", func() {
+			_, err := ValueStringRender(chart, `
+spire-server:
+  dataStore:
+    sql:
+      databaseType: azure_postgres
+      host: spire.postgres.database.azure.com
+      username: spire-server
+      password: hunter2
+`)
+			Expect(err).Should(HaveOccurred())
+			Expect(err.Error()).Should(ContainSubstring("azure_postgres authenticates with a Microsoft Entra ID token"))
+		})
+
+		It("rejects a user-assigned identity without a client or resource ID", func() {
+			_, err := ValueStringRender(chart, `
+spire-server:
+  dataStore:
+    sql:
+      databaseType: azure_postgres
+      host: spire.postgres.database.azure.com
+      username: spire-server
+      azure:
+        authType: user_managed_identity
+`)
+			Expect(err).Should(HaveOccurred())
+			Expect(err.Error()).Should(ContainSubstring("needs clientID or managedIdentityResourceID"))
 		})
 	})
 	Describe("spire-server.controllerManager metrics", func() {

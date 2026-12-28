@@ -98,3 +98,38 @@ roleRef:
   name: {{ .Release.Namespace}}-{{ include "spire-server.fullname" . }}
   apiGroup: rbac.authorization.k8s.io
 {{- end }}
+{{- with .Values.bundlePublisher.k8sClusterTrustBundle }}
+{{- if and .enabled .rbac.create }}
+---
+# ClusterRole to let the k8s_clustertrustbundle BundlePublisher manage its ClusterTrustBundle.
+# Named after the bundle so two installs publishing the same bundle collide here.
+kind: ClusterRole
+apiVersion: rbac.authorization.k8s.io/v1
+metadata:
+  name: {{ include "spire-server.cluster-trust-bundle-rbac-name" $ | quote }}
+rules:
+  - apiGroups: ["certificates.k8s.io"]
+    resources: [clustertrustbundles]
+    resourceNames: [{{ include "spire-server.cluster-trust-bundle-name" $ | quote }}]
+    verbs:
+      - create
+      - patch
+{{- with .signerName }}
+  - apiGroups: ["certificates.k8s.io"]
+    resources: [signers]
+    resourceNames: [{{ . | quote }}]
+    verbs:
+      - attest
+{{- end }}
+---
+kind: ClusterRoleBinding
+apiVersion: rbac.authorization.k8s.io/v1
+metadata:
+  name: {{ include "spire-server.cluster-trust-bundle-rbac-name" $ | quote }}
+{{ $subject }}
+roleRef:
+  kind: ClusterRole
+  name: {{ include "spire-server.cluster-trust-bundle-rbac-name" $ | quote }}
+  apiGroup: rbac.authorization.k8s.io
+{{- end }}
+{{- end }}

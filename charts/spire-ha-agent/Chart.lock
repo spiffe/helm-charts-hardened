@@ -1,6 +1,6 @@
 dependencies:
 - name: spire-lib
   repository: file://../spire-lib
-  version: 0.4.0
-digest: sha256:fa2a1625327c882026be189a6c33f5452bd8c477dfa9f439003683e4aab05a53
-generated: "2026-11-15T08:39:05.808257-08:00"
+  version: 0.4.1
+digest: sha256:d4d20ef9c1f59e9cd548d9ce57430b4dced24e75bc183588b43892f0032039c1
+generated: "2026-12-21T17:00:29.417933-08:00"

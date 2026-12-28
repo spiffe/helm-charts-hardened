@@ -362,6 +362,8 @@ Anything lower has an incompatible API.
 {{- define "spire-lib.trust-bundle-ext" -}}
 {{- if eq .trustBundleFormat "spiffe" }}
 {{- print "spiffe" }}
+{{- else if eq .trustBundleFormat "oidc_jwks" }}
+{{- print "jwks" }}
 {{- else }}
 {{- print "crt" }}
 {{- end }}
