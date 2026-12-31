@@ -343,14 +343,16 @@ wait_for_entry_federation() {
 # Each kubectl exec is a new process, and spiffefs subscribes per reading pid,
 # so every call opens a new broker stream and re-attests rather than riding an
 # established subscription.
+#
+# A side without the entry yet can blank a reader's view, so retry the listing too.
 run_spiffefs_test() {
   local timeout=120
   local count=0
   kubectl rollout status daemonset -n spire-system spiffefs --timeout=2m
   while [ "$count" -lt "$timeout" ]; do
     if kubectl exec spiffefs-test -- sh -c 'test -f /spiffe/private/credential-bundle.private-key.x509.pem &&
-                                            test -f /spiffe/private/production.other.spiffe-trust-bundle.x509.pem'; then
-      kubectl exec spiffefs-test -- ls -la /spiffe/private/
+                                            test -f /spiffe/private/production.other.spiffe-trust-bundle.x509.pem' &&
+      kubectl exec spiffefs-test -- ls -la /spiffe/private/; then
       return 0
     fi
     sleep 3
