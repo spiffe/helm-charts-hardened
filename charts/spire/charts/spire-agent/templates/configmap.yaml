@@ -256,6 +256,15 @@ plugins:
           allowed_identities:
             {{- toYaml . | nindent 12 }}
           {{- end }}
+          {{- if .publicKeys }}
+          {{- if .allowedIdentities }}
+          {{- fail "sigstore.publicKeys cannot be combined with allowedIdentities" }}
+          {{- end }}
+          public_key_paths:
+            {{- range $i, $_ := .publicKeys }}
+            - /opt/spire/conf/agent/sigstore-{{ $i }}.pub
+            {{- end }}
+          {{- end }}
           {{- with .skippedImages }}
           skipped_images:
             {{- toYaml . | nindent 12 }}
@@ -266,6 +275,7 @@ plugins:
           ignore_tlog: {{ .ignoreTLog }}
           ignore_attestations: {{ .ignoreAttestations }}
           ignore_sct: {{ .ignoreSCT }}
+          registry_referrers: {{ .registryReferrers }}
         {{- end }}
         {{- end }}
         {{- if or .Values.sockets.broker.enabled .Values.brokerAPI.tcp.enabled }}
@@ -349,5 +359,13 @@ metadata:
 data:
   agent.conf: |
     {{- include "spire-lib.reformat-and-yaml2json" (dict "config" (include "spire-agent.yaml-config" .) "root" .) | nindent 4 }}
+  {{- with .Values.workloadAttestors.k8s }}
+  {{- if and .enabled .sigstore.enabled }}
+  {{- range $i, $key := .sigstore.publicKeys }}
+  sigstore-{{ $i }}.pub: |
+    {{- $key | trim | nindent 4 }}
+  {{- end }}
+  {{- end }}
+  {{- end }}
 {{- end }}
 {{- end }}
