@@ -30,7 +30,7 @@ concurrency:
 env:
   HELM_VERSION: v3.16.2
   PYTHON_VERSION: 3.11.3
-  KIND_VERSION: v0.32.0
+  KIND_VERSION: v0.33.0
   CHART_TESTING_VERSION: v3.8.0
   IMAGE_CRED_PROVIDER_VERSION: v0.5.0
 
@@ -162,9 +162,9 @@ jobs:
         # Kubernetes, but can go back farther as long as we don't need heroics
         # to pull it off (i.e. kubectl version juggling).
         k8s:
-          - v1.34.8
-          - v1.35.5
-          - v1.36.1
+          - v1.36.8
+          - v1.37.4
+          - v1.38.0
 
     steps:
       - name: Checkout
@@ -189,6 +189,15 @@ jobs:
 
       - name: Install image credential provider
         run: ./.github/scripts/install-image-cred-provider.sh
+
+      - name: Install kind
+        uses: helm/kind-action@v1.15.2
+        with:
+          version: ${{ env.KIND_VERSION }}
+          install_only: true
+
+      - name: Build kind node image
+        run: kind build node-image --type release "${{ matrix.k8s }}" --image "kindest/node:${{ matrix.k8s }}"
 
       - name: Create kind ${{ matrix.k8s }} cluster
         uses: helm/kind-action@v1.15.2
@@ -454,9 +463,9 @@ jobs:
       fail-fast: false
       matrix:
         k8s:
-          - v1.34.8
-          - v1.35.5
-          - v1.36.1
+          - v1.36.8
+          - v1.37.4
+          - v1.38.0
         example:
           - ${{ fromJson(needs.build-matrix.outputs.examples) }}
 
@@ -476,6 +485,15 @@ jobs:
 
       - name: Install image credential provider
         run: ./.github/scripts/install-image-cred-provider.sh
+
+      - name: Install kind
+        uses: helm/kind-action@v1.15.2
+        with:
+          version: ${{ env.KIND_VERSION }}
+          install_only: true
+
+      - name: Build kind node image
+        run: kind build node-image --type release "${{ matrix.k8s }}" --image "kindest/node:${{ matrix.k8s }}"
 
       - name: Create kind cluster
         uses: helm/kind-action@v1.15.2
@@ -512,9 +530,9 @@ jobs:
       fail-fast: false
       matrix:
         k8s:
-          - v1.34.8
-          - v1.35.5
-          - v1.36.1
+          - v1.36.8
+          - v1.37.4
+          - v1.38.0
         integrationtest:
           - ${{ fromJson(needs.build-matrix.outputs.integrationtests) }}
 
@@ -534,6 +552,15 @@ jobs:
 
       - name: Install image credential provider
         run: ./.github/scripts/install-image-cred-provider.sh
+
+      - name: Install kind
+        uses: helm/kind-action@v1.15.2
+        with:
+          version: ${{ env.KIND_VERSION }}
+          install_only: true
+
+      - name: Build kind node image
+        run: kind build node-image --type release "${{ matrix.k8s }}" --image "kindest/node:${{ matrix.k8s }}"
 
       - name: Create kind cluster
         uses: helm/kind-action@v1.15.2
@@ -563,9 +590,9 @@ jobs:
       fail-fast: false
       matrix:
         k8s:
-          - v1.34.8
-          - v1.35.5
-          - v1.36.1
+          - v1.36.8
+          - v1.37.4
+          - v1.38.0
 
     steps:
       - name: Checkout
@@ -583,6 +610,15 @@ jobs:
 
       - name: Install image credential provider
         run: ./.github/scripts/install-image-cred-provider.sh
+
+      - name: Install kind
+        uses: helm/kind-action@v1.15.2
+        with:
+          version: ${{ env.KIND_VERSION }}
+          install_only: true
+
+      - name: Build kind node image
+        run: kind build node-image --type release "${{ matrix.k8s }}" --image "kindest/node:${{ matrix.k8s }}"
 
       - name: Create kind cluster
         uses: helm/kind-action@v1.15.2
