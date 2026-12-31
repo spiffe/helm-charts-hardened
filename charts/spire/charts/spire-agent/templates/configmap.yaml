@@ -55,6 +55,12 @@ agent:
   {{- with .Values.workloadX509SVIDKeyType }}
   workload_x509_svid_key_type: {{ . | quote }}
   {{- end }}
+  {{- if .Values.allowPIDFDUIDGIDMismatch }}
+  {{-   if .Values.workloadAttestors.unix.enabled }}
+  {{-     fail "allowPIDFDUIDGIDMismatch is unsafe with workloadAttestors.unix, which derives selectors from live process credentials" }}
+  {{-   end }}
+  allow_pidfd_uid_gid_mismatch: true
+  {{- end }}
   {{- with .Values.authorizedDelegates }}
   authorized_delegates:
   {{- range . }}

@@ -222,6 +222,9 @@ config:
   # - localhost
   ## @param config.setKeyUse Add "use":"sig" field to JWKs (required for Keycloak SPIFFE provider)
   setKeyUse: false
+  spiffeBundleEndpoint:
+    ## @param config.spiffeBundleEndpoint.enabled Serve the full trust bundle in SPIFFE format at /spiffe/bundle, for use as a federation bundle endpoint (https_web). Never use it as a JWKS or for OIDC
+    enabled: false
 
 ## @param imagePullSecrets [array] Image pull secret names
 imagePullSecrets: []

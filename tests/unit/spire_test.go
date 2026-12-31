@@ -124,6 +124,20 @@ func renderedServerPlugin(objs map[string]string, kind, name string) map[string]
 	return nil
 }
 
+// renderedConf returns a subchart's JSON config file, such as agent.conf, from its configmap.
+func renderedConf(objs map[string]string, subchart, file string) map[string]any {
+	var configMap struct {
+		Data map[string]string `json:"data"`
+	}
+	decoder := yamlutil.NewYAMLOrJSONDecoder(strings.NewReader(objs["spire/charts/"+subchart+"/templates/configmap.yaml"]), 4096)
+	for configMap.Data[file] == "" {
+		Expect(decoder.Decode(&configMap)).Should(Succeed())
+	}
+	var config map[string]any
+	Expect(json.Unmarshal([]byte(configMap.Data[file]), &config)).Should(Succeed())
+	return config
+}
+
 var _ = Describe("Spire", func() {
 	chart, err := helmloader.Load("../../charts/spire")
 	Expect(err).Should(Succeed())
@@ -140,14 +154,18 @@ var _ = Describe("Spire", func() {
 				Server map[string]any `json:"server"`
 			}
 			Expect(json.Unmarshal([]byte(configMap.Data["server.conf"]), &config)).Should(Succeed())
-			Expect(config.Server).Should(HaveKeyWithValue("ca_key_type", caKeyType))
+			if caKeyType == "" {
+				Expect(config.Server).ShouldNot(HaveKey("ca_key_type"))
+			} else {
+				Expect(config.Server).Should(HaveKeyWithValue("ca_key_type", caKeyType))
+			}
 			if jwtKeyType == "" {
 				Expect(config.Server).ShouldNot(HaveKey("jwt_key_type"))
 			} else {
 				Expect(config.Server).Should(HaveKeyWithValue("jwt_key_type", jwtKeyType))
 			}
 		},
-			Entry("default inheritance", "", "rsa-2048", ""),
+			Entry("SPIRE defaults", "", "", ""),
 			Entry("custom CA inheritance with an empty override", "spire-server:\n  caKeyType: ec-p384\n  jwtKeyType: \"\"", "ec-p384", ""),
 			Entry("independent JWT key type", "spire-server:\n  caKeyType: rsa-4096\n  jwtKeyType: ec-p256", "rsa-4096", "ec-p256"),
 		)
@@ -327,6 +345,78 @@ spire-server:
 			notes := objs["spire/charts/spire-server/templates/configmap.yaml"]
 			Expect(notes).Should(ContainSubstring("\"aws_kms\": {"))
 			Expect(notes).Should(ContainSubstring("\"enable_tag_based_key_discovery\": true"))
+		})
+	})
+	Describe("spire-server.keyManager.awsKMS.replicaRegions", func() {
+		base := `
+spire-server:
+  keyManager:
+    disk:
+      enabled: false
+    awsKMS:
+      enabled: true
+      region: us-east-1
+      keyIdentifierValue:
+        enabled: true
+        identifier: server-a
+`
+		It("leaves replica_regions out by default", func() {
+			objs, err := ValueStringRender(chart, base)
+			Expect(err).Should(Succeed())
+			Expect(renderedServerPlugin(objs, "KeyManager", "aws_kms")).ShouldNot(HaveKey("replica_regions"))
+		})
+		It("renders replica_regions", func() {
+			objs, err := ValueStringRender(chart, base+"      replicaRegions: [us-west-2, eu-west-1]\n")
+			Expect(err).Should(Succeed())
+			Expect(renderedServerPlugin(objs, "KeyManager", "aws_kms")).Should(HaveKeyWithValue("replica_regions", []any{"us-west-2", "eu-west-1"}))
+		})
+		It("rejects the primary region as a replica", func() {
+			_, err := ValueStringRender(chart, base+"      replicaRegions: [us-east-1]\n")
+			Expect(err).Should(MatchError(ContainSubstring("must not include the primary region us-east-1")))
+		})
+	})
+	Describe("spiffe-oidc-discovery-provider.config.spiffeBundleEndpoint.enabled", func() {
+		conf := func(values string) map[string]any {
+			objs, err := ValueStringRender(chart, values)
+			Expect(err).Should(Succeed())
+			return renderedConf(objs, "spiffe-oidc-discovery-provider", "oidc-discovery-provider.conf")
+		}
+		It("is off by default", func() {
+			Expect(conf("")).ShouldNot(HaveKey("enable_spiffe_bundle_endpoint"))
+		})
+		It("turns on the /spiffe/bundle endpoint", func() {
+			Expect(conf("spiffe-oidc-discovery-provider:\n  config:\n    spiffeBundleEndpoint:\n      enabled: true\n")).Should(HaveKeyWithValue("enable_spiffe_bundle_endpoint", true))
+		})
+	})
+	Describe("spire-agent.allowPIDFDUIDGIDMismatch", func() {
+		It("is off by default", func() {
+			objs, err := ValueStringRender(chart, "")
+			Expect(err).Should(Succeed())
+			Expect(renderedConf(objs, "spire-agent", "agent.conf")["agent"]).ShouldNot(HaveKey("allow_pidfd_uid_gid_mismatch"))
+		})
+		It("renders allow_pidfd_uid_gid_mismatch", func() {
+			objs, err := ValueStringRender(chart, "spire-agent:\n  allowPIDFDUIDGIDMismatch: true\n")
+			Expect(err).Should(Succeed())
+			Expect(renderedConf(objs, "spire-agent", "agent.conf")["agent"]).Should(HaveKeyWithValue("allow_pidfd_uid_gid_mismatch", true))
+		})
+		It("rejects it with the unix workload attestor", func() {
+			_, err := ValueStringRender(chart, "spire-agent:\n  allowPIDFDUIDGIDMismatch: true\n  workloadAttestors:\n    unix:\n      enabled: true\n")
+			Expect(err).Should(MatchError(ContainSubstring("unsafe with workloadAttestors.unix")))
+		})
+	})
+	Describe("spire-server.telemetry.prometheus.host", func() {
+		host := func(values string) any {
+			objs, err := ValueStringRender(chart, "spire-server:\n  telemetry:\n    prometheus:\n      enabled: true\n"+values)
+			Expect(err).Should(Succeed())
+			telemetry := renderedConf(objs, "spire-server", "server.conf")["telemetry"].([]any)
+			prom := telemetry[0].(map[string]any)["Prometheus"].([]any)
+			return prom[0].(map[string]any)["host"]
+		}
+		It("listens on all IPv4 addresses by default", func() {
+			Expect(host("")).Should(Equal("0.0.0.0"))
+		})
+		It("accepts an IPv6 host", func() {
+			Expect(host("      host: \"::\"\n")).Should(Equal("::"))
 		})
 	})
 	Describe("spire-server.keyManager.awsKMS checks", func() {
