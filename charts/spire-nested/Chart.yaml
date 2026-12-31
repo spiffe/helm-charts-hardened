@@ -170,7 +170,7 @@ dependencies:
     alias: spire-identity-exchange-bottom-turtle-ha-a
     condition: spire-identity-exchange-bottom-turtle-ha-a.enabled
     repository: file://../spire-identity-exchange
-    version: 0.3.1
+    version: 0.4.0
     tags:
       - bottomTurtleHAA
   - name: spire-server
@@ -205,7 +205,7 @@ dependencies:
     alias: spire-identity-exchange-bottom-turtle-ha-b
     condition: spire-identity-exchange-bottom-turtle-ha-b.enabled
     repository: file://../spire-identity-exchange
-    version: 0.3.1
+    version: 0.4.0
     tags:
       - bottomTurtleHAB
 annotations:
