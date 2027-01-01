@@ -260,3 +260,51 @@ erroring.
 {{-     $policy }}
 {{-   end }}
 {{- end }}
+
+{{/*
+Prints "true" when prometheus metrics are on. Takes a context with the agent's values.
+*/}}
+{{- define "spire-agent.prometheus-enabled" }}
+{{- if or (dig "telemetry" "prometheus" "enabled" .Values.telemetry.prometheus.enabled .Values.global) (and (dig "spire" "recommendations" "enabled" false .Values.global) (dig "spire" "recommendations" "prometheus" true .Values.global)) }}true{{ end }}
+{{- end }}
+
+{{/*
+Prints "true" when the agent listens on a port below 1024, which needs NET_BIND_SERVICE. Takes a context with the agent's values.
+*/}}
+{{- define "spire-agent.binds-low-port" }}
+{{- $ports := list .Values.healthChecks.port }}
+{{- if eq (.Values.nodeAttestor.httpChallenge.enabled | toString) "true" }}
+{{-   $ports = append $ports .Values.nodeAttestor.httpChallenge.port }}
+{{- end }}
+{{- if include "spire-agent.prometheus-enabled" . }}
+{{-   $ports = append $ports .Values.telemetry.prometheus.port }}
+{{- end }}
+{{- range $port := $ports }}
+{{-   if and (gt (int $port) 0) (lt (int $port) 1024) }}true{{ end }}
+{{- end }}
+{{- end }}
+
+{{/*
+Prints the capabilities scc.dropAllCapabilities auto and true add back for what the chart knows a container needs, as
+YAML with an agent and an fsgroupfix list. Only on OpenShift; false keeps the runtime's default ones.
+Takes a context with the agent's values; all agent profiles share the main scc values.
+*/}}
+{{- define "spire-agent.added-back-capabilities" }}
+{{- $agent := list }}
+{{- $fsgroupfix := list }}
+{{- if and (eq (.Values.global.openshift | toString) "true") (ne (.Values.scc.dropAllCapabilities | toString) "false") }}
+{{- /* binding a port below 1024 */}}
+{{-   if include "spire-agent.binds-low-port" . }}
+{{-     $agent = append $agent "NET_BIND_SERVICE" }}
+{{-   end }}
+{{- /* the unix attestor reads /proc/<pid>/exe of workloads running as other users to discover their path */}}
+{{-   if eq (dig "workloadAttestor" "unix" "plugin_data" "discover_workload_path" false .Values.unsupportedBuiltInPlugins | toString) "true" }}
+{{-     $agent = append $agent "SYS_PTRACE" }}
+{{-   end }}
+{{- /* fsgroupfix runs chown as root */}}
+{{-   if gt (int (dig "fsGroup" 0 (include "spire-lib.podsecuritycontext" . | fromYaml))) 0 }}
+{{-     $fsgroupfix = append $fsgroupfix "CHOWN" }}
+{{-   end }}
+{{- end }}
+{{- toYaml (dict "agent" $agent "fsgroupfix" $fsgroupfix) }}
+{{- end }}
